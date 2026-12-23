@@ -101,7 +101,14 @@ namespace Voyage
         {
             var content=new StackPanel{Orientation=Orientation.Horizontal};
             Symbol symbol;
-            if(ActionIcons.TryGetValue(name,out symbol))
+            if(name=="投币")
+            {
+                var coin=new Grid{Width=21,Height=21,Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center};
+                coin.Children.Add(new Windows.UI.Xaml.Shapes.Ellipse{Stroke=new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.Goldenrod),StrokeThickness=1.6});
+                coin.Children.Add(new TextBlock{Text="币",FontSize=12,FontWeight=Windows.UI.Text.FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
+                content.Children.Add(coin);
+            }
+            else if(ActionIcons.TryGetValue(name,out symbol))
                 content.Children.Add(new SymbolIcon(symbol){Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});
             content.Children.Add(new TextBlock{Text=name,FontSize=15,VerticalAlignment=VerticalAlignment.Center});
             var btn=new Button{Content=content,Style=(Style)Resources["Link"]};

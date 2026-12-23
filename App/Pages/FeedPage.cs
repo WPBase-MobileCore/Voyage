@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.UI.Xaml.Controls;
+using Windows.Storage;
 using Newtonsoft.Json.Linq;
 
 namespace Voyage
@@ -18,6 +19,7 @@ namespace Voyage
         protected readonly MainPage Shell;
         readonly string channel;
         readonly bool personal;
+        int recommendationBase;
 
         protected FeedPage(MainPage shell,string name,string description,bool more=false,bool grid=true,bool account=false)
         {
@@ -30,8 +32,21 @@ namespace Voyage
         async Task<Entry[]> Load(int page,CancellationToken ct)
         {
             if(personal && Shell.Api.Account=="")throw new Fault(Failure.Auth,"请先登录");
+            int requestPage=page;
+            if(channel=="推荐")
+            {
+                if(page==1)
+                {
+                    var values=ApplicationData.Current.LocalSettings.Values;
+                    recommendationBase=values.ContainsKey("recommendationFreshIndex")
+                        ? Convert.ToInt32(values["recommendationFreshIndex"]):1;
+                    if(recommendationBase<1)recommendationBase=1;
+                    values["recommendationFreshIndex"]=recommendationBase+20;
+                }
+                requestPage=recommendationBase+page-1;
+            }
             var data=channel=="收藏夹"?await Shell.Api.Folders(Shell.Api.Account,ct)
-                :await Shell.Api.Feed(channel,page,Feed.Offset,ct);
+                :await Shell.Api.Feed(channel,requestPage,Feed.Offset,ct);
             ct.ThrowIfCancellationRequested();
             var rows=Parse(data);
             if(page==1)Shell.PublishTile(channel,rows);

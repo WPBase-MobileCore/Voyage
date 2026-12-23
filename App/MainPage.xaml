@@ -101,27 +101,38 @@
       <TextBlock x:Name="Time" Grid.Column="2" VerticalAlignment="Center" Margin="4,0"/>
      </Grid>
      <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-      <StackPanel Orientation="Horizontal">
+      <StackPanel x:Name="TransportExtras" Orientation="Horizontal">
        <Button x:Name="Expand" Click="Full" Style="{StaticResource Link}" AutomationProperties.Name="切换全屏" ToolTipService.ToolTip="切换全屏">
         <SymbolIcon x:Name="ScreenGlyph" Symbol="FullScreen"/>
        </Button>
        <Button Click="ToggleDanmaku" Style="{StaticResource Link}" AutomationProperties.Name="切换弹幕" ToolTipService.ToolTip="切换弹幕">
         <SymbolIcon x:Name="ChatGlyph" Symbol="Comment"/>
        </Button>
-       <Button x:Name="LoopButton" Click="ToggleLoop" Style="{StaticResource Link}" AutomationProperties.Name="循环播放" ToolTipService.ToolTip="循环播放" Content="循环：关"/>
-       <Button x:Name="ScreenLockButton" Click="ToggleScreenLock" Style="{StaticResource Link}" AutomationProperties.Name="保持屏幕常亮" ToolTipService.ToolTip="保持屏幕常亮" Content="常亮：关"/>
-       <ComboBox x:Name="Quality" MinWidth="86" VerticalAlignment="Center" Margin="3,0"/>
-       <ComboBox x:Name="Speed" MinWidth="75" VerticalAlignment="Center" Margin="3,0"/>
-       <ComboBox x:Name="Subs" MinWidth="88" VerticalAlignment="Center" Margin="3,0"/>
-       <SymbolIcon Symbol="Volume" VerticalAlignment="Center" Margin="6,0"/>
-       <Slider x:Name="Volume" Width="95" Minimum="0" Maximum="100" VerticalAlignment="Center" AutomationProperties.Name="音量"/>
+       <Button x:Name="LoopButton" Click="ToggleLoop" Style="{StaticResource Link}" AutomationProperties.Name="循环播放" ToolTipService.ToolTip="循环播放"><SymbolIcon x:Name="LoopGlyph" Symbol="RepeatAll"/></Button>
+       <Button x:Name="ScreenLockButton" Click="ToggleScreenLock" Style="{StaticResource Link}" AutomationProperties.Name="保持屏幕常亮" ToolTipService.ToolTip="保持屏幕常亮"><SymbolIcon x:Name="LockGlyph" Symbol="Pin"/></Button>
+       <Button x:Name="QualityButton" Style="{StaticResource Link}" AutomationProperties.Name="清晰度" ToolTipService.ToolTip="清晰度">
+        <FontIcon Glyph="&#xE9D9;" FontSize="18"/>
+        <Button.Flyout><Flyout Placement="Top"><ComboBox x:Name="Quality" MinWidth="112"/></Flyout></Button.Flyout>
+       </Button>
+       <Button x:Name="SpeedButton" Style="{StaticResource Link}" AutomationProperties.Name="播放速度" ToolTipService.ToolTip="播放速度">
+        <FontIcon Glyph="&#xE100;" FontSize="18"/>
+        <Button.Flyout><Flyout Placement="Top"><ComboBox x:Name="Speed" MinWidth="92"/></Flyout></Button.Flyout>
+       </Button>
+       <Button x:Name="SubsButton" Style="{StaticResource Link}" AutomationProperties.Name="字幕" ToolTipService.ToolTip="字幕">
+        <FontIcon Glyph="&#xE8D2;" FontSize="18"/>
+        <Button.Flyout><Flyout Placement="Top"><ComboBox x:Name="Subs" MinWidth="112"/></Flyout></Button.Flyout>
+       </Button>
+       <Button x:Name="VolumeButton" Style="{StaticResource Link}" AutomationProperties.Name="音量" ToolTipService.ToolTip="音量">
+        <SymbolIcon Symbol="Volume"/>
+        <Button.Flyout><Flyout Placement="Top"><Slider x:Name="Volume" Width="160" Minimum="0" Maximum="100" AutomationProperties.Name="音量"/></Flyout></Button.Flyout>
+       </Button>
        <Button Click="Retry" Style="{StaticResource Link}" AutomationProperties.Name="重试" ToolTipService.ToolTip="重试"><SymbolIcon Symbol="Refresh"/></Button>
       </StackPanel>
      </ScrollViewer>
     </StackPanel>
    </Grid>
    <Grid x:Name="DetailRegion" Grid.Row="1">
-    <Pivot x:Name="DetailPivot" Visibility="Collapsed" SelectionChanged="DetailTab">
+     <Pivot x:Name="DetailPivot" Visibility="Collapsed" SelectionChanged="DetailTab">
      <PivotItem x:Name="VideoTab" Header="视频" Margin="0"/>
      <PivotItem Header="评论" Margin="0"><local:ChannelView x:Name="CommentFeed"/></PivotItem>
      <PivotItem Header="相关推荐" Margin="0"><local:ChannelView x:Name="RelatedFeed"/></PivotItem>
@@ -240,7 +251,7 @@
      <Slider Header="速度（像素 / 秒）" x:Name="Velocity" Minimum="45" Maximum="260"/>
      <Slider Header="密度（最多行数）" x:Name="Density" Minimum="1" Maximum="16"/>
      <TextBox x:Name="Filter" Header="屏蔽词" PlaceholderText="多个词用逗号分隔"/>
-     <TextBlock Text="bilibili re:uwp 1.2.0.1  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
+     <TextBlock Text="bilibili re:uwp 1.3.0.0  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
     </StackPanel>
    </ScrollViewer>
   </Grid>

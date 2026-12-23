@@ -4,6 +4,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
+using Windows.Storage;
 
 namespace Voyage
 {
@@ -15,7 +18,12 @@ namespace Voyage
         MainPage shell;
         Func<int,CancellationToken,Task<Entry[]>> fetch;
         ItemsWrapGrid wrap;
+        ScrollViewer pullViewer;
+        uint pullPointer;
+        double pullStart;
+        bool pullArmed;
         bool allowTiles, tiled, busy, auth;
+        int viewPreference=-1;
         int number;
         string description;
         Func<int,CancellationToken,Task<Entry[]>> parentFetch;
@@ -28,6 +36,8 @@ namespace Voyage
             InitializeComponent();
             Rows.ItemsSource=entries;
             RowMore.Visibility=TileMore.Visibility=Off;
+            Rows.Loaded+=(s,e)=>ConnectPull(Rows);
+            Tiles.Loaded+=(s,e)=>ConnectPull(Tiles);
         }
         internal void Stop()
         {
@@ -39,6 +49,9 @@ namespace Voyage
         internal Task Start(MainPage host,string label,bool pages,bool grid,Func<int,CancellationToken,Task<Entry[]>> load)
         {
             shell=host;description=label;allowTiles=grid;fetch=load;parentFetch=null;
+            ViewMode.Visibility=grid?On:Off;
+            viewPreference=ApplicationData.Current.LocalSettings.Values.ContainsKey("channelCardView")
+                ? Convert.ToInt32(ApplicationData.Current.LocalSettings.Values["channelCardView"]):-1;
             ReturnLabel.Visibility=Off;RefreshGlyph.Visibility=On;
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(Refresh,"刷新");
             pageable=pages;
@@ -63,7 +76,7 @@ namespace Voyage
         void Fit(double width)
         {
             if(Rows==null || Tiles==null)return;
-            bool useTiles=allowTiles && width>=490;
+            bool useTiles=allowTiles && (viewPreference<0?width>=490:viewPreference==1);
             if(useTiles!=tiled)
             {
                 tiled=useTiles;
@@ -72,11 +85,66 @@ namespace Voyage
                 Rows.ItemsSource=tiled?null:entries;
                 Tiles.ItemsSource=tiled?entries:null;
             }
+            ConnectPull(tiled?(DependencyObject)Tiles:Rows);
             if(!tiled)return;
             if(wrap==null)return;
             int columns=Math.Max(2,(int)(width/248));
             wrap.ItemWidth=Math.Floor((width-16)/columns);
             wrap.ItemHeight=Math.Round((wrap.ItemWidth-12)*.5625)+90;
+        }
+        void ToggleViewMode(object sender,RoutedEventArgs e)
+        {
+            if(!allowTiles)return;
+            viewPreference=tiled?0:1;
+            ApplicationData.Current.LocalSettings.Values["channelCardView"]=viewPreference;
+            Fit(ActualWidth-24);
+        }
+        static ScrollViewer FindScrollViewer(DependencyObject root)
+        {
+            if(root is ScrollViewer)return (ScrollViewer)root;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+            {
+                var found=FindScrollViewer(VisualTreeHelper.GetChild(root,i));
+                if(found!=null)return found;
+            }
+            return null;
+        }
+        void ConnectPull(DependencyObject list)
+        {
+            if(list is FrameworkElement && ((FrameworkElement)list).Visibility!=On)return;
+            var viewer=FindScrollViewer(list);
+            if(viewer==null || viewer==pullViewer)return;
+            pullViewer=viewer;
+            viewer.AddHandler(PointerPressedEvent,new PointerEventHandler(PullPressed),true);
+            viewer.AddHandler(PointerMovedEvent,new PointerEventHandler(PullMoved),true);
+            viewer.AddHandler(PointerReleasedEvent,new PointerEventHandler(PullReleased),true);
+            viewer.AddHandler(PointerCanceledEvent,new PointerEventHandler(PullCanceled),true);
+        }
+        void PullPressed(object sender,PointerRoutedEventArgs e)
+        {
+            pullArmed=e.Pointer.PointerDeviceType==Windows.Devices.Input.PointerDeviceType.Touch && pullViewer!=null && pullViewer.VerticalOffset<=1;
+            if(!pullArmed)return;
+            pullPointer=e.Pointer.PointerId;
+            pullStart=e.GetCurrentPoint(pullViewer).Position.Y;
+        }
+        void PullMoved(object sender,PointerRoutedEventArgs e)
+        {
+            if(!pullArmed || e.Pointer.PointerId!=pullPointer)return;
+            var point=e.GetCurrentPoint(pullViewer);
+            if(point.Position.Y-pullStart>=72 && pullViewer.VerticalOffset<=1)Summary.Text=description+"  ·  松开刷新";
+        }
+        async void PullReleased(object sender,PointerRoutedEventArgs e)
+        {
+            if(!pullArmed || e.Pointer.PointerId!=pullPointer)return;
+            var point=e.GetCurrentPoint(pullViewer);
+            bool refresh=point.Position.Y-pullStart>=72 && pullViewer.VerticalOffset<=1;
+            pullArmed=false;Summary.Text=description;
+            if(refresh)await Read(true);
+        }
+        void PullCanceled(object sender,PointerRoutedEventArgs e)
+        {
+            if(e.Pointer.PointerId!=pullPointer)return;
+            pullArmed=false;Summary.Text=description;
         }
         async Task Read(bool reset)
         {

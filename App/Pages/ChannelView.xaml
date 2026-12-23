@@ -5,9 +5,12 @@
   <Grid.RowDefinitions><RowDefinition Height="3"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <ProgressBar x:Name="FetchProgress" Height="3" Visibility="Collapsed"/>
   <Grid Grid.Row="1" Margin="6,0,2,6">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <TextBlock x:Name="Summary" Opacity=".68" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
-   <Button Grid.Column="1" x:Name="Refresh" Background="Transparent" Click="Reload" Width="Auto" MinWidth="42" Height="40" AutomationProperties.Name="刷新" ToolTipService.ToolTip="刷新">
+   <Button Grid.Column="1" x:Name="ViewMode" Background="Transparent" Click="ToggleViewMode" Width="42" Height="40" Visibility="Collapsed" AutomationProperties.Name="切换卡片或列表视图" ToolTipService.ToolTip="切换卡片或列表视图">
+    <FontIcon x:Name="ViewGlyph" Glyph="&#xE8FD;" FontSize="17"/>
+   </Button>
+   <Button Grid.Column="2" x:Name="Refresh" Background="Transparent" Click="Reload" Width="Auto" MinWidth="42" Height="40" AutomationProperties.Name="刷新" ToolTipService.ToolTip="刷新">
     <StackPanel Orientation="Horizontal"><FontIcon x:Name="RefreshGlyph" Glyph="&#xE72C;" FontSize="16"/><TextBlock x:Name="ReturnLabel" Text="返回评论" Margin="7,0,4,0" VerticalAlignment="Center" Visibility="Collapsed"/></StackPanel>
    </Button>
   </Grid>

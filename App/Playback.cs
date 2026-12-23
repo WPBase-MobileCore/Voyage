@@ -10,6 +10,7 @@ using Windows.UI.ViewManagement;
 using Windows.Foundation.Metadata;
 using Windows.Media.Core;
 using Windows.System.Display;
+using Windows.System.Profile;
 using Newtonsoft.Json.Linq;
 
 namespace Voyage
@@ -23,6 +24,8 @@ namespace Voyage
         long aid,cid,ep,room;
         bool full,drag,initializing,opening;
         bool looping,screenLocked;
+        bool mobile=>AnalyticsInfo.VersionInfo.DeviceFamily=="Windows.Mobile";
+        bool fullscreenEntered;
         readonly DisplayRequest displayRequest=new DisplayRequest();
         int generation;
         bool recovering;
@@ -31,6 +34,7 @@ namespace Voyage
         int refreshed;
         double resume;
         readonly DispatcherTimer clock=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(40)};
+        readonly DispatcherTimer controlTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};
         DateTime progress,save;
         double previous;
         readonly int[] videoQ={16,32,64,80,112,116,120};
@@ -40,7 +44,7 @@ namespace Voyage
         {
             if(Stage==null || Shelf==null)return;
             bool watching=Stage.Visibility==On;
-            bool wide=watching && !full && (ActualWidth>=720 || (ActualWidth>=600 && ActualHeight<480));
+            bool wide=watching && !full && !mobile && (ActualWidth>=720 || (ActualWidth>=600 && ActualHeight<480));
             ArrangeShell();
             Header.Visibility=full?Off:On;Notice.Visibility=full || view==null?Off:On;
             DetailRegion.Visibility=full?Off:On;
@@ -49,12 +53,22 @@ namespace Voyage
             Grid.SetColumn(DetailRegion,wide?1:0);
             Grid.SetRow(DetailRegion,wide?0:1);
             Grid.SetRowSpan(DetailRegion,wide?2:1);
-            Stage.Height=full||wide?double.NaN:Math.Min(ActualWidth*.5625+88,Math.Max(130,ActualHeight*.54));
+            if(full||wide)Stage.Height=double.NaN;
+            else if(mobile && DetailPivot.SelectedIndex>0)Stage.Height=Math.Min(ActualWidth*.5625+52,Math.Max(145,ActualHeight*.37));
+            else Stage.Height=Math.Min(ActualWidth*.5625+88,Math.Max(130,ActualHeight*(mobile ? .57 : .54)));
+            bool landscape=ActualWidth>ActualHeight;
+            bool showAdvanced=!mobile || landscape;
+            QualityButton.Visibility=showAdvanced?On:Off;
+            SpeedButton.Visibility=showAdvanced && !live?On:Off;
+            SubsButton.Visibility=showAdvanced && !live?On:Off;
             Heading.MaxLines=watching && !wide?1:2;
         }
         void InitPlayback()
         {
             InitOverlay();
+            controlTimer.Tick+=(s,e)=>HideTransport();
+            Stage.AddHandler(PointerMovedEvent,new PointerEventHandler((s,e)=>{if(full)RevealTransport();}),true);
+            Stage.AddHandler(PointerPressedEvent,new PointerEventHandler((s,e)=>{if(full)RevealTransport();}),true);
             Player.DoubleTapped+=(s,e)=>{
                 if(Setting("videoGesture",1)!=0)Toggle(null,null);
             };
@@ -132,15 +146,41 @@ namespace Voyage
         }
         void Full(object sender,RoutedEventArgs e)
         {
-            full=!full;
             var window=ApplicationView.GetForCurrentView();
-            if(full)window.TryEnterFullScreenMode();else if(window.IsFullScreenMode)window.ExitFullScreenMode();
-            ScreenGlyph.Symbol=full?Symbol.BackToWindow:Symbol.FullScreen;Layout();
+            if(!full)
+            {
+                try{fullscreenEntered=window.TryEnterFullScreenMode();}
+                catch(Exception ex){Status.Text="系统未允许沉浸式全屏："+ex.Message;return;}
+                if(!fullscreenEntered){Status.Text="系统未允许沉浸式全屏，请旋转设备或使用窗口最大化";return;}
+                full=true;
+            }
+            else
+            {
+                if(fullscreenEntered && window.IsFullScreenMode)window.ExitFullScreenMode();
+                fullscreenEntered=false;full=false;
+            }
+            ScreenGlyph.Symbol=full?Symbol.BackToWindow:Symbol.FullScreen;
+            if(full)RevealTransport();else {controlTimer.Stop();Transport.IsHitTestVisible=true;Transport.Visibility=On;}
+            Layout();
+        }
+        void RevealTransport()
+        {
+            if(!full)return;
+            Transport.IsHitTestVisible=true;
+            Transport.Visibility=On;
+            controlTimer.Stop();controlTimer.Start();
+        }
+        void HideTransport()
+        {
+            controlTimer.Stop();
+            if(!full)return;
+            Transport.Visibility=Off;
+            Transport.IsHitTestVisible=false;
         }
         void ToggleLoop(object sender,RoutedEventArgs e)
         {
             looping=!looping;settings["loopPlayback"]=looping?1.0:0.0;
-            LoopButton.Content=looping?"循环：开":"循环：关";
+            LoopGlyph.Opacity=looping?1:.58;
         }
         void ToggleScreenLock(object sender,RoutedEventArgs e)
         {
@@ -148,15 +188,15 @@ namespace Voyage
             {
                 if(screenLocked){displayRequest.RequestRelease();screenLocked=false;}
                 else{displayRequest.RequestActive();screenLocked=true;}
-                ScreenLockButton.Content=screenLocked?"常亮：开":"常亮：关";
+                LockGlyph.Opacity=screenLocked?1:.58;
             }
             catch(Exception ex){Status.Text="无法保持屏幕常亮："+ex.Message;}
         }
         async void Retry(object sender,RoutedEventArgs e)=>await Guard(Restart);
         async Task StopMedia()
         {
-            if(screenLocked){try{displayRequest.RequestRelease();}catch{}screenLocked=false;ScreenLockButton.Content="常亮：关";}
-            Remember();clock.Stop();generation++;recovering=false;media.Cancel();attempt?.Cancel();
+            if(screenLocked){try{displayRequest.RequestRelease();}catch{}screenLocked=false;LockGlyph.Opacity=.58;}
+            Remember();clock.Stop();controlTimer.Stop();generation++;recovering=false;media.Cancel();attempt?.Cancel();
             if(full)Full(null,null);
             Stage.Visibility=Off;Composer.Visibility=Off;
             Player.Source=null;source?.Dispose();source=null;plans.Clear();

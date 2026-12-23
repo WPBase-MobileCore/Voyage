@@ -12,7 +12,19 @@ if(!$cert.HasPrivateKey -or $cert.Subject -cne 'CN=MegaApp-UwpProbe-Test' -or !(
     throw 'Expected the trusted MobileCore code signing certificate with its private key'
 }
 if(Test-Path -LiteralPath $dest){throw 'Preserve previous MobileCore output before signing'}
-& "$PSScriptRoot\Verify.ps1" -Configuration CoreCLR
+foreach($cpu in 'ARM','x86','x64'){
+    $input="$src\Voyage_${version}_$cpu.appx"
+    if(!(Test-Path -LiteralPath $input)){throw "Missing locally built package: $cpu"}
+    $archive=[IO.Compression.ZipFile]::OpenRead($input)
+    try{
+        $reader=[IO.StreamReader]::new($archive.GetEntry('AppxManifest.xml').Open())
+        try{$manifest=[xml]$reader.ReadToEnd()}finally{$reader.Dispose()}
+        $identity=$manifest.Package.Identity
+        if($identity.Name -cne 'WPBase.Voyage' -or $identity.Version -ne $version -or $identity.ProcessorArchitecture -ne $cpu){throw "Unexpected input identity: $cpu"}
+        if([version]$manifest.Package.Dependencies.TargetDeviceFamily.MinVersion -gt [version]'10.0.10240.0'){throw "Unsupported input minimum version: $cpu"}
+        if(!$archive.GetEntry('AppxBlockMap.xml')){throw "Missing block map: $cpu"}
+    }finally{$archive.Dispose()}
+}
 $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))
 if($drive.AvailableFreeSpace -lt 320MB){throw 'Insufficient free disk space'}
 [void](New-Item $dest -ItemType Directory)
