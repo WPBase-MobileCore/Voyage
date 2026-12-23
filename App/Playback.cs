@@ -181,20 +181,6 @@ namespace Voyage
         {
             looping=!looping;settings["loopPlayback"]=looping?1.0:0.0;
             LoopGlyph.Opacity=looping?1:.58;
-        }
-        void ToggleScreenLock(object sender,RoutedEventArgs e)
-        {
-            try
-            {
-                if(screenLocked){displayRequest.RequestRelease();screenLocked=false;}
-                else{displayRequest.RequestActive();screenLocked=true;}
-                LockGlyph.Opacity=screenLocked?1:.58;
-            }
-            catch(Exception ex){Status.Text="无法保持屏幕常亮："+ex.Message;}
-        }
-        void ToggleLoop(object sender,RoutedEventArgs e)
-        {
-            looping=!looping;settings["loopPlayback"]=looping?1.0:0.0;
             LoopButton.Content=looping?"循环：开":"循环：关";
         }
         void ToggleScreenLock(object sender,RoutedEventArgs e)
@@ -203,6 +189,7 @@ namespace Voyage
             {
                 if(screenLocked){displayRequest.RequestRelease();screenLocked=false;}
                 else{displayRequest.RequestActive();screenLocked=true;}
+                LockGlyph.Opacity=screenLocked?1:.58;
                 ScreenLockButton.Content=screenLocked?"常亮：开":"常亮：关";
             }
             catch(Exception ex){Status.Text="无法保持屏幕常亮："+ex.Message;}
