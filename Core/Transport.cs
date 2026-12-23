@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+
+namespace Voyage
+{
+    public enum Failure { Http, Offline, Timeout, Rate, Auth, Verification, Contract, Service, Media }
+    public sealed class Fault : Exception
+    {
+        public readonly Failure Kind;
+        public readonly int Code;
+        public Fault(Failure kind, string reason, int code = 0) : base(kind + " " + code + " · " + reason)
+        { Kind = kind; Code = code; }
+        public static Fault From(int n, string message)
+        {
+            return new Fault(n == 429 || n == -412 || n == -509 || n == -352 || n == 412 ? Failure.Rate :
+                n == -101 || n == -111 || n == 401 || n == 403 || n == -403 ? Failure.Auth :
+                n >= 400 ? Failure.Http : Failure.Service, message, n);
+        }
+    }
+
+    public static class Wbi
+    {
+        static readonly int[] Map = {46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13};
+        public static string Sign(string raw, string pair, long timestamp)
+        {
+            if (pair == null || pair.Length != 64) throw new Fault(Failure.Contract, "WBI 密钥格式异常");
+            var key = new string(Map.Select(i => pair[i]).ToArray());
+            var parts = new SortedDictionary<string,string>(StringComparer.Ordinal);
+            foreach (var field in raw.TrimStart('?').Split('&'))
+            {
+                var p = field.Split(new[]{'='}, 2);
+                if (p.Length != 2) continue;
+                string v = Uri.UnescapeDataString(p[1]);
+                parts[p[0]] = Uri.EscapeDataString(new string(v.Where(c => "!'()*".IndexOf(c) < 0).ToArray()));
+            }
+            parts["wts"] = timestamp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var canonical = string.Join("&", parts.Select(k => k.Key + "=" + k.Value));
+#if WINDOWS_UWP
+            var md5 = Windows.Security.Cryptography.Core.HashAlgorithmProvider.OpenAlgorithm("MD5");
+            var bytes = Windows.Security.Cryptography.CryptographicBuffer.CreateFromByteArray(Encoding.UTF8.GetBytes(canonical + key));
+            var hash = Windows.Security.Cryptography.CryptographicBuffer.EncodeToHexString(md5.HashData(bytes));
+#else
+            var hash = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(Encoding.UTF8.GetBytes(canonical + key)));
+#endif
+            return canonical + "&w_rid=" + hash.ToLowerInvariant();
+        }
+    }
+
+    public sealed partial class Bili : IDisposable
+    {
+        const string Api = "https://api.bilibili.com", Passport = "https://passport.bilibili.com", Live = "https://api.live.bilibili.com";
+        public const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+        readonly HttpClient http;
+        readonly SemaphoreSlim slots = new SemaphoreSlim(3);
+        readonly Dictionary<string,Tuple<DateTime,JToken>> cache = new Dictionary<string,Tuple<DateTime,JToken>>();
+        readonly CookieContainer jar = new CookieContainer();
+        readonly object sync = new object();
+        public static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        public string Cookie(string name) { lock(sync) return jar.GetCookies(new Uri(Api))[name]?.Value ?? ""; }
+        public string Account => Cookie("DedeUserID");
+        public string Session
+        {
+            get { lock(sync) return jar.GetCookieHeader(new Uri(Api)); }
+        }
+
+        public Bili(string session = "", HttpMessageHandler handler = null)
+        {
+            http = new HttpClient(handler ?? new HttpClientHandler { UseCookies=false, AllowAutoRedirect=false,
+                AutomaticDecompression=DecompressionMethods.GZip | DecompressionMethods.Deflate });
+            http.Timeout = Timeout.InfiniteTimeSpan;
+            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", Agent);
+            http.DefaultRequestHeaders.Referrer = new Uri("https://www.bilibili.com/");
+            foreach (var field in session.Split(';'))
+            {
+                var kv = field.Trim().Split(new[]{'='},2);
+                if (kv.Length==2) jar.Add(new Uri(Api),new Cookie(kv[0],kv[1],"/",".bilibili.com"));
+            }
+        }
+        public void Dispose() { http.Dispose(); }
+        public static JToken Decode(string json)
+        {
+            JObject root;
+            try { root = JObject.Parse(json); }
+            catch (Newtonsoft.Json.JsonException) { throw new Fault(Failure.Contract,"服务未返回有效 JSON"); }
+            int n;
+            if (!int.TryParse((string)root["code"],out n)) throw new Fault(Failure.Contract,"缺少接口状态");
+            if (n != 0) throw Fault.From(n, (string)(root["message"] ?? root["msg"]) ?? "接口拒绝请求");
+            var data=root["data"] ?? root["result"] ?? root;
+            if(data is JObject && !string.IsNullOrEmpty((string)data["v_voucher"]))
+                throw new Fault(Failure.Verification,"哔哩哔哩要求安全验证，请登录或稍后重试");
+            return data;
+        }
+        public async Task<string> Read(string url, CancellationToken ct, string form = null)
+        {
+            var uri = new Uri(url);
+            if(uri.Scheme!="https" || !(uri.Host.EndsWith(".bilibili.com") || uri.Host.EndsWith(".hdslb.com") || uri.Host.EndsWith(".bilivideo.com")))
+                throw new Fault(Failure.Contract,"无效的接口域名");
+            await slots.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                using(var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                using(var req = new HttpRequestMessage(form == null ? HttpMethod.Get : HttpMethod.Post,uri))
+                {
+                    timeout.CancelAfter(14000);
+                    string cookie;
+                    lock(sync) cookie = jar.GetCookieHeader(uri);
+                    if(cookie.Length>0) req.Headers.TryAddWithoutValidation("Cookie",cookie);
+                    if(form!=null) req.Content = new StringContent(form,Encoding.UTF8,"application/x-www-form-urlencoded");
+                    using(var res = await http.SendAsync(req,timeout.Token).ConfigureAwait(false))
+                    {
+                        if(!res.IsSuccessStatusCode) throw Fault.From((int)res.StatusCode,res.ReasonPhrase);
+                        IEnumerable<string> values;
+                        if(res.Headers.TryGetValues("Set-Cookie",out values))
+                            lock(sync) foreach(string s in values)
+                                try { jar.SetCookies(uri,s); } catch(CookieException) { }
+                        return await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    }
+                }
+            }
+            catch(OperationCanceledException) when (!ct.IsCancellationRequested) { throw new Fault(Failure.Timeout,"请求超时"); }
+            catch(HttpRequestException e) { throw new Fault(Failure.Offline,e.GetBaseException().Message,e.GetBaseException().HResult); }
+            finally { slots.Release(); }
+        }
+
+        async Task<string> Keys(CancellationToken ct)
+        {
+            var nav = JObject.Parse(await Read(Api+"/x/web-interface/nav",ct));
+            var img = nav.SelectToken("data.wbi_img");
+            if(img==null) throw Fault.From((int?)nav["code"] ?? -1,"无法获取签名信息");
+            return string.Concat(new[]{"img_url","sub_url"}.Select(k=>System.IO.Path.GetFileNameWithoutExtension(new Uri((string)img[k]).AbsolutePath)));
+        }
+
+        string pair;
+        long renew;
+        async Task<JToken> Get(string path, CancellationToken ct, bool sign=false, int ttl=0)
+        {
+            ct.ThrowIfCancellationRequested();
+            Tuple<DateTime,JToken> value;
+            lock(sync) if(ttl>0 && cache.TryGetValue(path,out value) && value.Item1>DateTime.UtcNow) return value.Item2;
+            for(int retry=0;;retry++)
+            {
+                try
+                {
+                    var url = path.StartsWith("/") ? Api+path : path;
+                    if(sign)
+                    {
+                        if(pair==null || Now>=renew) { pair=await Keys(ct); renew=Now+1800; }
+                        int mark=url.IndexOf('?');
+                        url=url.Substring(0,mark+1)+Wbi.Sign(url.Substring(mark+1),pair,Now);
+                    }
+                    var result=Decode(await Read(url,ct));
+                    lock(sync) if(ttl>0)
+                    {
+                        if(cache.Count>=12) cache.Remove(cache.Keys.First());
+                        cache[path]=Tuple.Create(DateTime.UtcNow.AddSeconds(ttl),result);
+                    }
+                    return result;
+                }
+                catch(Fault e) when(retry<2 && (e.Kind==Failure.Rate || e.Kind==Failure.Timeout || e.Code==502 || e.Code==503 || e.Code==-403))
+                {
+                    if(e.Code==-403) renew=0;
+                    await Task.Delay(1200<<retry,ct);
+                }
+            }
+        }
+        async Task<JToken> Post(string path,string body,CancellationToken ct)
+        {
+            var csrf=Cookie("bili_jct");
+            if(csrf=="") throw new Fault(Failure.Auth,"请先扫码登录");
+            var result=Decode(await Read(path.StartsWith("/")?Api+path:path,ct,body+"&csrf="+csrf+"&csrf_token="+csrf));
+            lock(sync) cache.Clear();
+            return result;
+        }
+    }
+}

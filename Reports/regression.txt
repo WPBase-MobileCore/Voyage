@@ -1,0 +1,11 @@
+packet framing OK zlib+brotli 4
+errors OK auth/rate/cancel/verification
+api.bilibili.com Range 200
+cn-hnzz-cm-01-03.bilivideo.com 206 0+64
+CDN failover OK ftyp
+related 40
+comments 3
+profile 碧诗
+uploads 30
+season Re：从零开始的异世界生活 第二季 前半
+empty 20

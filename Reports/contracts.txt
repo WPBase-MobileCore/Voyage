@@ -1,0 +1,18 @@
+Control MediaPlayerElement v3
+artifacts/CoreCLR/Voyage_1.0.0.0_ARM.appx matched references 318 alerts 4
+Windows.Media.Core.CodecCategory v4
+Windows.Media.Core.CodecInfo v4
+Windows.Media.Core.CodecKind v4
+Windows.Media.Core.CodecQuery v4
+Control MediaPlayerElement v3
+artifacts/CoreCLR/Voyage_1.0.0.0_x86.appx matched references 318 alerts 4
+Windows.Media.Core.CodecCategory v4
+Windows.Media.Core.CodecInfo v4
+Windows.Media.Core.CodecKind v4
+Windows.Media.Core.CodecQuery v4
+Control MediaPlayerElement v3
+artifacts/CoreCLR/Voyage_1.0.0.0_x64.appx matched references 318 alerts 4
+Windows.Media.Core.CodecCategory v4
+Windows.Media.Core.CodecInfo v4
+Windows.Media.Core.CodecKind v4
+Windows.Media.Core.CodecQuery v4

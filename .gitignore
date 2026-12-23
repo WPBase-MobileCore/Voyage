@@ -1,0 +1,12 @@
+bin/
+obj/
+packages/
+.local/
+*.user
+*.pfx
+AppPackages/
+CoreClrPackages/
+BundleArtifacts/
+artifacts/
+.vs/
+*.log

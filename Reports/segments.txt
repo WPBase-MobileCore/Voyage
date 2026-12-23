@@ -1,0 +1,18 @@
+cn-hnzz-cm-01-01.bilivideo.com 206 0+64
+cn-hnzz-cm-01-01.bilivideo.com 206 0+5955
+audio=False rate=0 channels=0 length=20553370000
+cn-hnzz-cm-01-01.bilivideo.com 206 5955+94315
+0 n=75 key=True start=670000 end=50680000
+cn-hnzz-cm-01-01.bilivideo.com 206 100270+99615
+1 n=75 key=True start=50670000 end=100680000
+cn-hnzz-cm-01-01.bilivideo.com 206 2138337+104090
+17 n=75 key=True start=850670000 end=900680000
+cn-hnzz-cm-01-01.bilivideo.com 206 0+64
+cn-hnzz-cm-01-01.bilivideo.com 206 0+5884
+audio=True rate=44100 channels=2 length=20556377324
+cn-hnzz-cm-01-01.bilivideo.com 206 5884+84182
+0 n=215 key=True start=0 end=49912245
+cn-hnzz-cm-01-01.bilivideo.com 206 90066+83438
+1 n=215 key=True start=49912245 end=99835828
+cn-hnzz-cm-01-01.bilivideo.com 206 1792089+83888
+18 n=216 key=True start=899810431 end=949967121

@@ -1,0 +1,7 @@
+Chat 23526339 device=46
+连接 zj-cn-live-comet.chat.bilibili.com
+弹幕已认证
+DANMU_MSG length=1
+DANMU_MSG length=7
+DANMU_MSG length=2
+Received 3
