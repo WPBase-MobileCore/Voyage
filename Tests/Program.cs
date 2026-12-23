@@ -19,6 +19,16 @@ class Probe
         using(var api=new Bili())
         {
             if(args.Length>0 && args[0]=="contracts"){Contracts.Check(args[1],args[2]);return;}
+            if(args.Length>0 && args[0]=="search-sort")
+            {
+                foreach(var order in new[]{"totalrank","click","pubdate","dm","stow"})
+                {
+                    var rows=await api.Search("video","Windows",1,ct,order);
+                    Console.WriteLine(order+" "+rows.Count+" "+(string)rows.First?["title"]);
+                    if(rows.Count==0)throw new Exception("empty search for "+order);
+                }
+                return;
+            }
             if(args.Length>0 && args[0]=="checks")
             {
                 await Check("packet framing",async()=>{

@@ -64,10 +64,14 @@ namespace Voyage
             }
         }
 
-        public async Task<JArray> Search(string kind,string word,int page,CancellationToken ct)
+        public async Task<JArray> Search(string kind,string word,int page,CancellationToken ct,string order="totalrank")
         {
             if (Cookie("buvid3")=="") await Device(ct);
+            // These values mirror the video-search modes offered by the web client.
+            // Non-video categories ignore the video-only order selector.
             string query="?search_type="+kind+"&keyword="+Uri.EscapeDataString(word)+"&page="+page;
+            if(kind=="video" && new[]{"totalrank","click","pubdate","dm","stow"}.Contains(order))
+                query+="&order="+order;
             var data=await Get("/x/web-interface/wbi/search/type"+query,ct,true,45);
             var hits=data["result"] as JArray;
             if(hits==null || (hits.Count==0 && data["numResults"]==null))
