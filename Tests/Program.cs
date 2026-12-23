@@ -5,6 +5,23 @@ using System.Threading.Tasks;
 using Voyage;
 using Newtonsoft.Json.Linq;
 
+sealed class Spy : System.Net.Http.HttpMessageHandler
+{
+    public sealed class Write { public string Url,Cookie,Origin,Page,Body,Type; }
+    public readonly System.Collections.Generic.List<Write> Writes=new();
+    public int Devices;
+    protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage req,CancellationToken ct)
+    {
+        string Header(string name)=>req.Headers.TryGetValues(name,out var v)?string.Join(";",v):"";
+        string data="{}";
+        if(req.Method==System.Net.Http.HttpMethod.Post)
+            Writes.Add(new Write{Url=req.RequestUri.ToString(),Cookie=Header("Cookie"),Origin=Header("Origin"),Page=req.Headers.Referrer?.ToString(),Body=await req.Content.ReadAsStringAsync(ct),Type=req.Content.Headers.ContentType.MediaType});
+        else if(req.RequestUri.AbsolutePath.EndsWith("/spi")){Devices++;data="{\"b_3\":\"device\",\"b_4\":\"device/4=\"}";}
+        else data="{\"wbi_img\":{\"img_url\":\"https://i0.hdslb.com/"+new string('a',32)+".png\",\"sub_url\":\"https://i0.hdslb.com/"+new string('b',32)+".png\"}}";
+        return new(){Content=new System.Net.Http.StringContent("{\"code\":0,\"data\":"+data+"}")};
+    }
+}
+
 class Probe
 {
     static CancellationToken ct;
@@ -51,10 +68,10 @@ class Probe
                 await Check("errors",async()=>{
                     try {Bili.Decode("{\"code\":0,\"data\":{\"v_voucher\":\"challenge\"}}");throw new Exception("voucher");}
                     catch(Fault f) when(f.Kind==Failure.Verification){}
-                    foreach(int code in new[]{-101,-352,-412,412,429,403})
+                    foreach(int code in new[]{-101,-401,-403,-352,-412,412,429,403})
                     {
                         try {Bili.Decode("{\"code\":"+code+"}");throw new Exception("not reported");}
-                        catch(Fault f) when(f.Kind==(code==-101||code==403?Failure.Auth:Failure.Rate))
+                        catch(Fault f) when(f.Kind==(code==-101||code==403||code==-401||code==-403?Failure.Auth:Failure.Rate))
                         {
                             if(f.Code!=code || !f.Message.Contains(code.ToString()) ||
                                (f.Kind==Failure.Rate && !f.Message.Contains("限制")))throw;
@@ -63,6 +80,39 @@ class Probe
                     using var cancel=new CancellationTokenSource();cancel.Cancel();
                     try {await api.View("2",cancel.Token);throw new Exception("cancel");}catch(OperationCanceledException){}
                     return "OK auth/rate/cancel/verification";
+                });
+                await Check("write requests",async()=>{
+                    using var spy=new Spy();
+                    using var user=new Bili("SESSDATA=s; bili_jct=token; DedeUserID=1",spy);
+                    await user.Coin(2,ct);
+                    await user.Say(7,"你好 & hi",ct);
+                    var coin=spy.Writes[0];var say=spy.Writes[1];
+                    if(!coin.Cookie.Contains("buvid3=device") || !coin.Cookie.Contains("SESSDATA=s"))throw new Exception("coin cookie "+coin.Cookie);
+                    if(coin.Origin!="https://www.bilibili.com" || !coin.Page.EndsWith("/video/av2/") || !coin.Body.Contains("csrf=token"))throw new Exception("coin source");
+                    if(say.Origin!="https://live.bilibili.com" || !say.Page.EndsWith("/7") || !say.Url.Contains("w_rid=") || !say.Body.Contains("roomid=7"))throw new Exception("live source");
+                    if(!say.Body.Contains("msg="+Uri.EscapeDataString("你好 & hi")+"&"))throw new Exception("live text");
+                    await user.Danmaku(2,62131,12.5,"前方高能",ct);
+                    await user.LikePost("99",ct);
+                    var shot=spy.Writes[2];var like=spy.Writes[3];
+                    if(!shot.Url.Contains("/x/v2/dm/post?") || !shot.Url.Contains("w_rid=") || !shot.Body.Contains("oid=62131") || !shot.Body.Contains("progress=12500") || !shot.Body.Contains("msg="+Uri.EscapeDataString("前方高能")))throw new Exception("danmaku "+shot.Body);
+                    if(!like.Url.EndsWith("thumb?csrf=token") || (string)JObject.Parse(like.Body)["dyn_id_str"]!="99" || like.Type!="application/json" || shot.Type!="application/x-www-form-urlencoded")throw new Exception("post like");
+                    if(spy.Devices!=1)throw new Exception("device requested "+spy.Devices);
+                    using var next=new Bili("SESSDATA=s; bili_jct=token",new Spy());
+                    next.RestoreDevice(user.DeviceSession);
+                    if(next.DeviceSession!=user.DeviceSession)throw new Exception("device not kept");
+                    return "OK device/origin/signature";
+                });
+                await Check("articles",()=>{
+                    var html=Article.Read(JObject.Parse("{\"content\":\"<h1>标题</h1><p>一<b>段</b>&amp;<br/>二</p><figure><img src=\\\"//i0.hdslb.com/a.jpg\\\"/></figure>\"}"));
+                    var delta=Article.Read(JObject.FromObject(new{content="{\"ops\":[{\"insert\":\"甲\"},{\"insert\":\"乙\\n丙\"},{\"insert\":{\"native-image\":{\"url\":\"https://i0.hdslb.com/b.jpg\"}}},{\"insert\":\"\\n丁\"}]}"}));
+                    var opus=Article.Read(JObject.Parse("{\"content\":\"\",\"opus\":{\"content\":{\"paragraphs\":[{\"text\":{\"nodes\":[{\"word\":{\"words\":\"戊\"}},{\"word\":{\"words\":\"己\"}}]}},{\"pic\":{\"pics\":[{\"url\":\"https://i0.hdslb.com/c.jpg\"}]}}]}}}"));
+                    var post=Article.Read(JObject.Parse("{\"item\":{\"modules\":[{\"module_type\":\"MODULE_TYPE_TITLE\",\"module_content\":null},{\"module_content\":{\"paragraphs\":[{\"text\":{\"nodes\":[{\"word\":{\"words\":\"庚\"}},{\"word\":null,\"rich\":{\"text\":\"#辛#\"}}]}},{\"text\":null,\"pic\":{\"pics\":[{\"url\":\"http://i0.hdslb.com/d.jpg\"}]}}]}}]}}"));
+                    string Flat(System.Collections.Generic.List<Block> b)=>string.Join("|",b.Select(x=>x.Text??"["+x.Image+"]"));
+                    if(Flat(html)!="标题|一段&|二|[//i0.hdslb.com/a.jpg]")throw new Exception(Flat(html));
+                    if(Flat(delta)!="甲乙|丙|[https://i0.hdslb.com/b.jpg]|丁")throw new Exception(Flat(delta));
+                    if(Flat(opus)!="戊己|[https://i0.hdslb.com/c.jpg]")throw new Exception(Flat(opus));
+                    if(Flat(post)!="庚#辛#|[http://i0.hdslb.com/d.jpg]")throw new Exception(Flat(post));
+                    return Task.FromResult("OK html/delta/opus/post");
                 });
                 await Check("CDN failover",async()=>{
                     var rep=Cdn.Select(await api.Player(2,62131,64,true,ct),false,64);
@@ -76,11 +126,72 @@ class Probe
                     return "OK ftyp";
                 });
                 await Check("related",async()=> (await api.Related(2,ct)).Count().ToString());
-                await Check("comments",async()=> (await api.Comments(2,0,1,ct))["replies"].Count().ToString());
+                await Check("comments",async()=> (await api.Comments("2",1,3,"",ct))["replies"].Count().ToString());
                 await Check("profile",async()=> (string)(await api.Profile(2,ct))["name"]);
                 await Check("uploads",async()=> (await api.Uploads(2,1,ct)).SelectToken("list.vlist").Count().ToString());
                 await Check("season",async()=> (string)(await api.Season(33802,ct))["title"]);
                 await Check("empty",async()=> (await api.Search("video","WPBaseVoyage没有这个精确词组392858682",1,ct)).Count.ToString());
+                return;
+            }
+            if(args.Length>0 && args[0]=="feeds")
+            {
+                await Check("recommendations change",async()=>{
+                    var seen=new System.Collections.Generic.HashSet<string>();int total=0;
+                    foreach(int page in new[]{1,21,41})
+                        foreach(var id in (await api.Feed("推荐",page,"",ct))["item"].Where(r=>(string)r["goto"]=="av").Select(r=>(string)r["bvid"])){total++;seen.Add(id);}
+                    if(seen.Count<total*0.8)throw new Exception(seen.Count+"/"+total);
+                    return seen.Count+" unique of "+total;
+                });
+                await Check("avatars",async()=>{
+                    var list=(await api.Comments("2",1,3,"",ct))["replies"];
+                    if(list.Any(r=>!((string)r.SelectToken("member.avatar")??"").StartsWith("http")))throw new Exception("missing");
+                    return list.Count().ToString();
+                });
+                await Check("comment order",async()=>{
+                    var newest=(await api.Comments("2",1,2,"",ct))["replies"].Select(r=>(long)r["ctime"]).ToArray();
+                    var popular=(await api.Comments("2",1,3,"",ct))["replies"];
+                    if(newest.Zip(newest.Skip(1)).Any(p=>p.First<p.Second))throw new Exception("newest "+string.Join(",",newest));
+                    if(newest.Length==0 || (long)popular[0]["ctime"]==newest[0])throw new Exception("same order");
+                    return newest.Length+" newest, "+popular.Count()+" popular";
+                });
+                await Check("thread pages",async()=>{
+                    long root=(long)(await api.Comments("2",1,3,"",ct))["replies"].OrderByDescending(r=>(long)r["rcount"]).First()["rpid"];
+                    var seen=new System.Collections.Generic.HashSet<long>();var sizes=new System.Collections.Generic.List<int>();
+                    for(int n=1;n<=3;n++){var rows=(await api.Replies("2",1,root,n,ct))["replies"] as JArray??new JArray();sizes.Add(rows.Count);foreach(var r in rows)seen.Add((long)r["rpid"]);}
+                    if(seen.Count!=sizes.Sum())throw new Exception("repeated rows");
+                    return string.Join("+",sizes);
+                });
+                await Check("search end",async()=>{
+                    int n=1,last;
+                    do last=(await api.Search("bili_user","Nininote",n++,ct)).Count;while(last>0 && n<8);
+                    if(last!=0)throw new Exception("no end");
+                    return "ends after page "+(n-2);
+                });
+                await Check("live rooms",async()=>{
+                    var ids=new System.Collections.Generic.HashSet<string>();int total=0;
+                    for(int n=1;n<=2;n++)foreach(var r in (await api.LiveRooms(n,ct))["list"]){total++;ids.Add((string)r["roomid"]);}
+                    if(total<40)throw new Exception(total.ToString());
+                    return ids.Count+" unique of "+total;
+                });
+                await Check("post comments",async()=>(await api.Comments("40000000",12,3,"",ct))["replies"].Count().ToString());
+                await Check("article",async()=>{
+                    var hits=await api.Search("article","显卡",1,ct);
+                    var data=await api.Article((long)hits[0]["id"],ct);
+                    var body=Article.Read(data);var head=Article.Head(data);
+                    if(body.Count==0 || head.Title=="" || head.Author=="" || head.Mid==0 || head.Time==0)throw new Exception("incomplete");
+                    return hits.Count+" hits, "+body.Count+" blocks, "+body.Count(b=>b.Image!=null)+" images, by "+head.Author;
+                });
+                await Check("opus",async()=>{
+                    var body=Article.Read(await api.Opus("1007269487057043459",ct));
+                    if(body.Count==0)throw new Exception("no content");
+                    return body.Count+" blocks";
+                });
+                await Check("topic dynamics",async()=>{
+                    var topics=(await api.Topics("显卡",1,ct))["topic_items"];
+                    var feed=(await api.TopicFeed((long)topics[0]["id"],"",ct)).SelectToken("topic_card_list.items");
+                    if(!feed.Any(i=>i.SelectToken("dynamic_card_item.modules.module_author.name")!=null))throw new Exception("empty");
+                    return topics.Count()+" topics, "+feed.Count()+" dynamics";
+                });
                 return;
             }
             if(args.Length>0 && args[0]=="chat")

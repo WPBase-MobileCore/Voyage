@@ -30,6 +30,7 @@ namespace Voyage
                 }
             }
             catch {settings.Remove("active");}
+            _=Identify(api);
             UpdateList();
             Accounts.SelectionChanged+=async(s,e)=>{
                 if(!switching && Accounts.SelectedItem!=null)
@@ -38,6 +39,17 @@ namespace Voyage
             Theme.SelectedIndex=(int)Setting("theme",0);
             Root.RequestedTheme=(ElementTheme)Theme.SelectedIndex;
             Theme.SelectionChanged+=(s,e)=>{Root.RequestedTheme=(ElementTheme)Theme.SelectedIndex;settings["theme"]=(double)Theme.SelectedIndex;};
+        }
+        async Task Identify(Bili client)
+        {
+            client.RestoreDevice(settings["device"] as string);
+            try
+            {
+                await client.Device(CancellationToken.None);
+                settings["device"]=client.DeviceSession;
+            }
+            // Writes ask for the identifiers again, so a failure here only delays them.
+            catch(Exception){}
         }
         void UpdateList()
         {
@@ -54,13 +66,13 @@ namespace Voyage
             else {var c=vault.Retrieve(Resource,id);c.RetrievePassword();next=new Bili(c.Password);}
             page.Cancel();await StopMedia();
             api.Dispose();api=next;settings["active"]=api.Account;
-            ResetAccountTiles();
-            UpdateList();CloseSettings();await Navigate(current??Home,true);
+            _=Identify(api);_=RefreshTile();
+            UpdateList();CloseSettings();await Navigate(current??Home,true,HomeSection);
         }
         internal async void Settings(object sender,RoutedEventArgs e)
         {
             if(DrawerOpen)Shell.IsPaneOpen=false;
-            Prefs.Visibility=On;
+            Prefs.Visibility=On;ShowTileState();
             identity?.Cancel();identity=new CancellationTokenSource();
             var ct=identity.Token;
             MyPhoto.ImageSource=null;
@@ -102,6 +114,9 @@ namespace Voyage
             {
                 using(var guest=new Bili())
                 {
+                    // The session is bound to the device that requested the code; later writes must present the same one.
+                    guest.RestoreDevice(settings["device"] as string);
+                    await guest.Device(ct);
                     LoginState.Text="正在获取登录码…";
                     var q=await guest.Qr(ct);
                     using(var gen=new QRCodeGenerator())

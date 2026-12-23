@@ -15,37 +15,6 @@ using Windows.UI.Core;
 
 namespace Voyage
 {
-    public sealed class Entry
-    {
-        internal Func<Task> Open;
-        internal string Image;
-        public string Title {get;set;}
-        public string Detail {get;set;}
-        public string Badge {get;set;}
-        public int Lines {get;set;}
-        public double Width {get;set;}
-        public double Height => Width*.5625;
-        public Visibility ShowImage => Badge=="UP" || string.IsNullOrEmpty(Image)?Visibility.Collapsed:Visibility.Visible;
-        public Visibility ShowAvatar => Badge=="UP"?Visibility.Visible:Visibility.Collapsed;
-        static readonly Dictionary<string,BitmapImage> cache=new Dictionary<string,BitmapImage>();
-        public BitmapImage Cover
-        {
-            get
-            {
-                Uri uri;
-                if(!Uri.TryCreate(Image,UriKind.Absolute,out uri) || uri.Scheme!="https") return null;
-                BitmapImage image;
-                if(!cache.TryGetValue(Image,out image))
-                {
-                    if(cache.Count>=36) cache.Remove(cache.Keys.First());
-                    image=new BitmapImage {DecodePixelWidth=300,UriSource=uri};
-                    cache.Add(Image,image);
-                }
-                return image;
-            }
-        }
-    }
-
     public sealed partial class MainPage : Page
     {
         const Visibility Off=Visibility.Collapsed,On=Visibility.Visible;
@@ -63,6 +32,8 @@ namespace Voyage
             public Func<int,CancellationToken,Task> Load;
             public ObservableCollection<Entry> Rows=new ObservableCollection<Entry>();
             public Entry Focus,Person;
+            public bool Watch;
+            public string Facts="",Comments="";
             public Action Tools;
             public Func<Task> Restart;
         }
@@ -72,19 +43,21 @@ namespace Voyage
         public MainPage()
         {
             InitializeComponent();
+            bubbleTimer.Tick+=(s,e)=>{bubbleTimer.Stop();Bubble.Visibility=Off;};
             InitAccounts();
             InitPlayback();
             InitNavigation();
             SystemNavigationManager.GetForCurrentView().BackRequested+=(s,e)=>{
-                if(full || Prefs.Visibility==On || DrawerOpen || view!=null || current!=Home){e.Handled=true;GoBack(null,null);}
+                if(Viewer.Visibility==On || full || Prefs.Visibility==On || DrawerOpen || view!=null || current!=Home){e.Handled=true;GoBack(null,null);}
             };
             Loaded+=async(s,e)=>{
 #if VOYAGE_TEST
                 Body.Visibility=Stage.Visibility=On; Layout();
                 if(await Smoke.Run(Player))return;
+                Body.Visibility=Off;
                 Stage.Visibility=Off;
 #endif
-                if(current==null)await Guard(()=>Navigate(Home));
+                if(current==null)await Guard(()=>Navigate(Home,false,HomeSection));
             };
         }
         internal async Task Guard(Func<Task> action)
@@ -93,32 +66,38 @@ namespace Voyage
             catch(OperationCanceledException) { }
             catch(Exception e)
             {
-                Status.Text=e.Message;
-                if(!full)Notice.Visibility=On;
+                Toast(e.Message);
             }
         }
-        void Link(StackPanel panel,string name,Func<Task> run)
+        readonly DispatcherTimer bubbleTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(3.5)};
+        internal void Toast(string text)
         {
-            var content=new StackPanel{Orientation=Orientation.Horizontal};
-            Symbol symbol;
+            if(string.IsNullOrWhiteSpace(text))return;
+            BubbleText.Text=text;Bubble.Visibility=On;
+            bubbleTimer.Stop();bubbleTimer.Start();
+        }
+        void Link(string name,Func<Task> run,string label=null)
+        {
+            var content=new StackPanel();
             if(name=="投币")
             {
-                var coin=new Grid{Width=21,Height=21,Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center};
-                coin.Children.Add(new Windows.UI.Xaml.Shapes.Ellipse{Stroke=new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.Goldenrod),StrokeThickness=1.6});
-                coin.Children.Add(new TextBlock{Text="币",FontSize=12,FontWeight=Windows.UI.Text.FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
+                var coin=new Grid{Width=20,Height=20,HorizontalAlignment=HorizontalAlignment.Center};
+                var face=new TextBlock{Text="币",FontSize=11,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+                var ring=new Windows.UI.Xaml.Shapes.Ellipse{StrokeThickness=1.4};
+                ring.SetBinding(Windows.UI.Xaml.Shapes.Shape.StrokeProperty,new Windows.UI.Xaml.Data.Binding{Source=face,Path=new PropertyPath("Foreground")});
+                coin.Children.Add(ring);
+                coin.Children.Add(face);
                 content.Children.Add(coin);
             }
-            else if(ActionIcons.TryGetValue(name,out symbol))
-                content.Children.Add(new SymbolIcon(symbol){Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});
-            content.Children.Add(new TextBlock{Text=name,FontSize=15,VerticalAlignment=VerticalAlignment.Center});
-            var btn=new Button{Content=content,Style=(Style)Resources["Link"]};
+            else content.Children.Add(new FontIcon{Glyph=ActionIcons[name],FontSize=20});
+            content.Children.Add(new TextBlock{Text=label??name,FontSize=12,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,4,0,0)});
+            var btn=new Button{Content=content,Style=(Style)Resources["Link"],MinWidth=64,Padding=new Thickness(4,7,4,7)};
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(btn,name);
-            panel.Children.Add(btn);
-            btn.Click+=async(s,e)=>{btn.IsEnabled=false;try{await Guard(run);}finally{btn.IsEnabled=true;}};
+            Actions.Children.Add(btn);
+            btn.Click+=async(o,e)=>{btn.IsEnabled=false;try{await Guard(run);}finally{btn.IsEnabled=true;}};
         }
-        static readonly Dictionary<string,Symbol> ActionIcons=new Dictionary<string,Symbol>{
-            {"选集",Symbol.List},{"评论",Symbol.Comment},{"相关推荐",Symbol.Video},{"点赞",Symbol.Like},
-            {"投币",Symbol.Shop},{"收藏",Symbol.Favorite},{"稍后再看",Symbol.Clock},{"关注",Symbol.AddFriend}
+        static readonly Dictionary<string,string> ActionIcons=new Dictionary<string,string>{
+            {"点赞","\uE8E1"},{"收藏","\uE734"},{"稍后再看","\uE823"},{"关注","\uE8FA"},{"动态","\uE8F2"}
         };
         static string Clean(string s)=>WebUtility.HtmlDecode(Regex.Replace(s??"","<[^>]*>","")).Trim();
         internal static string Field(JToken row,params string[] keys)
@@ -129,6 +108,17 @@ namespace Voyage
                 if(token!=null && token.Type!=JTokenType.Null && token.ToString()!="")return token.ToString();
             }
             return "";
+        }
+        internal static string When(JToken seconds)
+        {
+            long value;
+            if(!long.TryParse(seconds?.ToString(),out value) || value<=0)return "";
+            var at=DateTimeOffset.FromUnixTimeSeconds(value).ToLocalTime();
+            var gone=DateTimeOffset.Now-at;
+            if(gone.TotalMinutes<1)return "刚刚";
+            if(gone.TotalHours<1)return (int)gone.TotalMinutes+" 分钟前";
+            if(gone.TotalDays<1)return (int)gone.TotalHours+" 小时前";
+            return at.ToString(at.Year==DateTimeOffset.Now.Year?"M-d HH:mm":"yyyy-M-d");
         }
         static string Url(string s)=>s.StartsWith("//")?"https:"+s:s.Replace("http://","https://");
         static string Clock(double seconds)=>TimeSpan.FromSeconds(Math.Max(0,seconds)).ToString(seconds>=3600?@"h\:mm\:ss":@"mm\:ss");
@@ -144,16 +134,23 @@ namespace Voyage
             foreach(var r in rows)
             {
                 if(Field(r,"goto")!="" && Field(r,"goto")!="av")continue;
-                var img=Field(r,"pic","cover","user_cover","face","keyframe");
+                var img=Field(r,"pic","cover","user_cover","room_cover","keyframe","system_cover","face","upic");
                 var title=Field(r,"title","uname","name");
                 var author=Field(r,"owner.name","author","uname","upper.name","author_name","areas");
-                var views=Field(r,"stat.view","play","cnt_info.play","online");
-                var desc=author+(views!=""?"   ·   "+views+(kind=="live_room"?" 人气":" 播放"):"");
+                var views=Field(r,"stat.view","play","cnt_info.play","online","text_small");
+                var desc=author+(views!=""?"   ·   "+Count(views)+(kind=="live_room"?" 人气":" 播放"):"");
                 if(kind=="live_room")
                 {
                     long room;
                     if(long.TryParse(Field(r,"roomid","room_id"),out room))
                         add(title,desc,()=>OpenRoom(room),img,"直播");
+                }
+                else if(kind=="article")
+                {
+                    long id;
+                    if(!long.TryParse(Field(r,"id"),out id))continue;
+                    var cover=(string)(r["image_urls"] as JArray)?.FirstOrDefault()??"";
+                    add(title,(author==""?"":author+"   ·   ")+Count(r["view"])+" 阅读",()=>OpenArticle(id),cover,"图文");
                 }
                 else if(kind=="bili_user")
                     add(title,Field(r,"usign","fans"),()=>User((long)r["mid"]),img,"UP");
@@ -181,16 +178,30 @@ namespace Voyage
             ResetTabs();
             page.Cancel();page=new CancellationTokenSource();
             view=list;Items.ItemsSource=list.Rows;
-            Heading.Text=list.Name;Actions.Children.Clear();list.Tools?.Invoke();
+            ShowHeading();Actions.Children.Clear();list.Tools?.Invoke();
             Profile.DataContext=list.Person;Profile.Visibility=list.Person==null?Off:On;
             ShowSection();
             ArrangeTabs();
             More.Visibility=list.More?On:Off;
-            Busy.IsIndeterminate=false; Status.Text="";
+            ShowBusy(false);loading=loadFailed=false;EmptyNote.Visibility=Off;
             if(list.Focus!=null)Items.ScrollIntoView(list.Focus);
             Layout();
         }
-        async Task Browse(string name,Func<int,CancellationToken,Task> fetch,bool more=false,Action tools=null)
+        void ShowHeading()
+        {
+            Heading.Text=view.Name;Facts.Text=view.Facts;
+            Heading.Visibility=view.Watch?On:Off;
+            Facts.Visibility=view.Facts==""?Off:On;
+            StageTitle.Text=view.Name;
+            PageTitle.Text=view.Watch?(view.VideoId!=0?"视频":"直播"):view.Name;
+        }
+        void ShowBusy(bool on){Busy.IsIndeterminate=on;Busy.Visibility=on?On:Off;}
+        void ShowNote(string text,bool retry)
+        {
+            if(view.Rows.Count>0){Toast(text);return;}
+            ListNote.Text=text;EmptyNote.Visibility=On;ListRetry.Visibility=retry?On:Off;
+        }
+        async Task Browse(string name,Func<int,CancellationToken,Task> fetch,bool more=false,Action tools=null,bool watch=false)
         {
             if(view!=null)
             {
@@ -201,7 +212,7 @@ namespace Voyage
             page.Cancel();
             if(Stage.Visibility==On) await StopMedia();
             if(ticket!=navigation)return;
-            Display(new Listing{Name=name,Load=fetch,More=more,Tools=tools});
+            Display(new Listing{Name=name,Load=fetch,More=more,Tools=tools,Watch=watch});
             await Load();
         }
         void ResetTabs()
@@ -225,6 +236,7 @@ namespace Voyage
             PlainDetail.Visibility=video?Off:On;
             DetailPivot.Visibility=video?On:Off;
             if(!video)return;
+            CommentTab.Header=view.Comments==""||view.Comments=="0"?"评论":"评论 "+view.Comments;
             DetailPivot.SelectedIndex=view.Tab;
             DetailTab(null,null);
         }
@@ -234,58 +246,79 @@ namespace Voyage
             long pivotAid=view.VideoId;
             int selected=DetailPivot.SelectedIndex;
             view.Tab=selected;
+            if(mobile && Stage.Visibility==On)FollowOrientation();
+            Layout();SlideStage();
             if(selected==0 || (selected==1?commentsLoaded:relatedLoaded))return;
             try
             {
                 if(selected==1)
                 {
                     commentsLoaded=true;
-                    await CommentFeed.Start(this,"视频评论",true,false,async(n,ct)=>{
-                        var result=await api.Comments(pivotAid,0,n,ct);ct.ThrowIfCancellationRequested();
-                        var replies=result["replies"];
-                        if(replies==null)throw new Fault(Failure.Contract,"缺少评论字段");
-                        if(replies.Type==JTokenType.Null)return new Entry[0];
-                        var rows=new List<Entry>();
-                        foreach(var r in replies)
-                        {
-                            var count=(long?)r["rcount"]??0;var mid=(long)r["mid"];var rid=(long)r["rpid"];
-                            rows.Add(Make(Field(r,"content.message"),Field(r,"member.uname")+"  ·  "+r["like"]+" 赞"+(count>0?"  ·  "+count+" 条回复":""),
-                                ()=>count>0?OpenReplies(pivotAid,rid):User(mid),"","",30));
-                        }
-                        return rows.ToArray();
-                    });
+                    Func<Task> open=()=>{
+                        int mode=CommentMode;
+                        return CommentFeed.Start(this,true,false,(n,ct)=>TopComments(pivotAid,mode,n,ct));
+                    };
+                    CommentFeed.OfferSort(new[]{"最热","最新"},CommentMode==2?1:0,i=>{settings["commentMode"]=i==1?2d:3d;return open();});
+                    await open();
                 }
                 else
                 {
                     relatedLoaded=true;
-                    await RelatedFeed.Start(this,"相关推荐",false,true,async(n,ct)=>{
+                    await RelatedFeed.Start(this,false,true,async(n,ct)=>{
                         var rows=await api.Related(pivotAid,ct);ct.ThrowIfCancellationRequested();return Cards(rows);
                     });
                 }
             }
-            catch(Exception ex){Status.Text=ex.Message;}
+            catch(Exception ex){Toast(ex.Message);}
+        }
+        int CommentMode=>Setting("commentMode",3)==2?2:3;
+        async Task<Entry[]> TopComments(long video,int mode,int page,CancellationToken ct)
+        {
+            var result=await api.Comments(video.ToString(),1,mode,page==1?"":CommentFeed.Offset,ct);ct.ThrowIfCancellationRequested();
+            var cursor=result["cursor"];
+            if(cursor==null)throw new Fault(Failure.Contract,"缺少评论字段");
+            CommentFeed.Offset=Field(cursor,"pagination_reply.next_offset");
+            CommentFeed.More=(bool?)cursor["is_end"]!=true && CommentFeed.Offset!="";
+            var rows=(result["replies"] as JArray??new JArray()).AsEnumerable();
+            if(page==1)rows=(result["top_replies"] as JArray??new JArray()).Concat(rows);
+            return CommentRows(rows,root=>OpenReplies(video,root));
+        }
+        async Task<Entry[]> ThreadReplies(long video,long root,int page,CancellationToken ct)
+        {
+            var result=await api.Replies(video.ToString(),1,root,page,ct);ct.ThrowIfCancellationRequested();
+            return CommentRows(result["replies"] as JArray??new JArray());
+        }
+        Entry[] CommentRows(IEnumerable<JToken> replies,Func<long,Task> open=null)
+        {            return replies.Select(r=>{
+                long count=open==null?0:(long?)r["rcount"]??0,mid=(long?)r["mid"]??0,id=(long)r["rpid"];
+                var row=Make(Field(r,"content.message"),When(r["ctime"])+"   ·   "+Field(r,"like")+" 赞",null,"",count>0?"查看 "+count+" 条回复":"");
+                row.Kind=EntryKind.Comment;
+                row.Author=Field(r,"member.uname");row.Avatar=Url(Field(r,"member.avatar"));
+                var pictures=r.SelectTokens("content.pictures[*].img_src").Select(p=>Url((string)p)).ToArray();
+                row.Images=pictures;row.OpenImage=i=>ShowPhotos(pictures,i);
+                row.ViewAuthor=new Tap(async()=>await Guard(()=>User(mid)));
+                if(count>0)row.Open=()=>open(id);
+                return row;
+            }).ToArray();
         }
         Task OpenReplies(long video,long root)
         {
-            return CommentFeed.ShowReplies("楼中楼 · 播放不中断",async(n,ct)=>{
-                var result=await api.Comments(video,root,n,ct);ct.ThrowIfCancellationRequested();
-                var replies=result["replies"];
-                if(replies==null)throw new Fault(Failure.Contract,"缺少楼中楼字段");
-                if(replies.Type==JTokenType.Null)return new Entry[0];
-                var rows=new List<Entry>();
-                foreach(var reply in replies)
-                {
-                    long mid=(long?)reply["mid"]??0;
-                    rows.Add(Make(Field(reply,"content.message"),Field(reply,"member.uname")+"  ·  "+reply["like"]+" 赞",
-                        ()=>User(mid),"","",30));
-                }
-                return rows.ToArray();
-            });
+            return CommentFeed.ShowReplies("全部回复",(n,ct)=>ThreadReplies(video,root,n,ct));
+        }
+        bool loading,loadFailed;
+        ScrollViewer itemScroller;
+        async void ItemsScrolled(object sender,ScrollViewerViewChangedEventArgs e)=>await ContinueItems();
+        async Task ContinueItems()
+        {
+            // The list has no visual tree until the details are first shown.
+            if(itemScroller==null && (itemScroller=ChannelView.FindScrollViewer(Items))!=null)itemScroller.ViewChanged+=ItemsScrolled;
+            if(!loading && !loadFailed && view!=null && view.More && view.Rows.Count>0 && ChannelView.NearEnd(itemScroller))await Guard(Load);
         }
         async Task Load()
         {
             var list=view;var ct=page.Token;
-            More.Visibility=Off; Busy.IsIndeterminate=true;Status.Text="正在加载…";
+            loading=true;loadFailed=false;
+            More.Visibility=EmptyNote.Visibility=Off;ShowBusy(true);
             int before=list.Rows.Count;
             try
             {
@@ -295,19 +328,25 @@ namespace Voyage
                 if(list.Rows.Count==before)
                 {
                     list.More=false;
-                    Status.Text=before==0?"暂无内容":"已到最后一页";
+                    if(before==0)ShowNote("暂无内容",false);
                 }
-                else Status.Text=list.Rows.Count+" 项";
             }
             catch(Exception) when(ct.IsCancellationRequested){ }
             catch(Exception ex)
             {
-                Status.Text=ex.Message;list.More=true;
+                list.More=true;loadFailed=true;
                 while(list.Rows.Count>before)list.Rows.RemoveAt(before);
+                ShowNote(ex.Message,true);
             }
             finally
             {
-                if(!ct.IsCancellationRequested){Busy.IsIndeterminate=false;More.Content=list.Page==0?"重新加载":"加载更多"; More.Visibility=list.More?On:Off;}
+                if(!ct.IsCancellationRequested)
+                {
+                    loading=false;ShowBusy(false);
+                    More.Content=loadFailed?"重试加载":"加载更多";
+                    More.Visibility=list.More && list.Rows.Count>0?On:Off;
+                    if(list.More && !loadFailed)_=Dispatcher.RunAsync(CoreDispatcherPriority.Low,async()=>await ContinueItems());
+                }
             }
         }
         async void Next(object sender,RoutedEventArgs e){await Guard(Load);}
@@ -334,7 +373,8 @@ namespace Voyage
             AddCards(videos.SelectToken("list.vlist"));
             view.More=(int?)videos.SelectToken("page.count")>view.Rows.Count;
         },true,()=>{
-            if(api.Account!=mid.ToString())Link(Actions,"关注",()=>Change("关注",()=>api.Follow(mid,page.Token)));
+            if(api.Account!=mid.ToString())Link("关注",()=>Change("关注",()=>api.Follow(mid,page.Token)));
+            Link("动态",()=>Space(mid));
         });
         internal Task Season(long id)=>Browse("番剧选集",async(n,ct)=>{
             var d=await api.Season(id,ct);ct.ThrowIfCancellationRequested();
@@ -366,7 +406,7 @@ namespace Voyage
                 var dialog=new ContentDialog{Title="投出 1 枚硬币？",Content=Heading.Text,PrimaryButtonText="投币",SecondaryButtonText="取消"};
                 if(await dialog.ShowAsync()!=ContentDialogResult.Primary)return;
             }
-            await call();Status.Text=label+"成功";
+            await call();Toast(label=="稍后再看"?"已加入稍后再看":label+"成功");
         }
     }
 }

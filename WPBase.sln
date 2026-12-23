@@ -2,6 +2,8 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio 15
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Voyage", "App\Voyage.csproj", "{CA7A93C9-D22F-438A-873F-0384674EE985}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Voyage.Background", "Background\Voyage.Background.csproj", "{5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}"
+EndProject
 Global
  GlobalSection(SolutionConfigurationPlatforms) = preSolution
   Debug|ARM = Debug|ARM
@@ -30,5 +32,17 @@ Global
   {CA7A93C9-D22F-438A-873F-0384674EE985}.Release|x64.ActiveCfg = Release|x64
   {CA7A93C9-D22F-438A-873F-0384674EE985}.Release|x64.Build.0 = Release|x64
   {CA7A93C9-D22F-438A-873F-0384674EE985}.Release|x64.Deploy.0 = Release|x64
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Debug|ARM.ActiveCfg = Debug|ARM
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Debug|ARM.Build.0 = Debug|ARM
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Debug|x86.ActiveCfg = Debug|x86
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Debug|x86.Build.0 = Debug|x86
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Debug|x64.ActiveCfg = Debug|x64
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Debug|x64.Build.0 = Debug|x64
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Release|ARM.ActiveCfg = Release|ARM
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Release|ARM.Build.0 = Release|ARM
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Release|x86.ActiveCfg = Release|x86
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Release|x86.Build.0 = Release|x86
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Release|x64.ActiveCfg = Release|x64
+  {5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}.Release|x64.Build.0 = Release|x64
  EndGlobalSection
 EndGlobal

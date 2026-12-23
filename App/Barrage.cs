@@ -37,7 +37,7 @@ namespace Voyage
         int cursor;
         double previous=-1;
         public int Rows=6;
-        public float Size=20;
+        public float Size=20,Scale=1;
         public double Speed=110,Time;
         public string[] Block=new string[0];
         public bool Live,Enabled=true;
@@ -72,8 +72,8 @@ namespace Voyage
                 // Moving labels share one velocity. A free right edge guarantees no catch-up.
                 if(active.Any(g=>g.Lane==lane && (mode!=1 || g.Speed==0 || (Time-g.Born)*g.Speed<g.Width+20)))continue;
                 var item=spare.Count>0?spare.Pop():new Glyph();
-                using(var format=new CanvasTextFormat{FontSize=Size,WordWrapping=CanvasWordWrapping.NoWrap})
-                    item.Layout=new CanvasTextLayout(canvas,text,format,4000,Size*1.6f);
+                using(var format=new CanvasTextFormat{FontSize=Size*Scale,WordWrapping=CanvasWordWrapping.NoWrap})
+                    item.Layout=new CanvasTextLayout(canvas,text,format,4000,Size*Scale*1.6f);
                 item.Width=(float)item.Layout.LayoutBounds.Width;
                 item.Lane=lane;item.Speed=mode==1?Speed:0;
                 item.Born=Time;item.End=Time+(mode==1?(width+item.Width)/Speed:4);
@@ -83,7 +83,7 @@ namespace Voyage
         void Draw(CanvasControl sender,CanvasDrawEventArgs e)
         {
             if(!Enabled)return;
-            int rows=Math.Min(Rows,(int)((canvas.ActualHeight-32)/(Size*1.45)));
+            int rows=Math.Min(Rows,(int)((canvas.ActualHeight-32)/(Size*Scale*1.45)));
             float width=(float)canvas.ActualWidth;
             if(rows<=0 || width<=0)return;
             if(Time<previous || Time-previous>1.5 || previous<0)
@@ -94,19 +94,16 @@ namespace Voyage
             }
             previous=Time;
             for(int j=active.Count-1;j>=0;j--)if(active[j].End<=Time)Recycle(j);
-            if(Live)
-            {
-                int budget=Rows;
-                while(incoming.Count>0 && budget-->0)Place(incoming.Dequeue(),1,width,rows);
-            }
-            else while(cursor<cues.Count && cues[cursor].At<=Time)
+            int budget=Rows;
+            while(incoming.Count>0 && budget-->0)Place(incoming.Dequeue(),1,width,rows);
+            if(!Live)while(cursor<cues.Count && cues[cursor].At<=Time)
             {
                 var cue=cues[cursor++];Place(cue.Text,cue.Mode,width,rows);
             }
             foreach(var item in active)
             {
                 float x=item.Speed==0?(width-item.Width)/2:width-(float)((Time-item.Born)*item.Speed);
-                float y=4+item.Lane*Size*1.45f;
+                float y=4+item.Lane*Size*Scale*1.45f;
                 e.DrawingSession.DrawTextLayout(item.Layout,x+1,y+1,Colors.Black);
                 e.DrawingSession.DrawTextLayout(item.Layout,x,y,Colors.White);
             }
@@ -117,7 +114,7 @@ namespace Voyage
     {
         Barrage barrage;
         List<Cue> captions=new List<Cue>();
-        readonly List<string> languages=new List<string>();
+        readonly List<string[]> subtitles=new List<string[]>();
         void InitOverlay()
         {
             barrage=new Barrage(Overlay);
@@ -135,24 +132,23 @@ namespace Voyage
             update();
             foreach(var slider in new[]{Alpha,Font,Velocity,Density})slider.ValueChanged+=(s,e)=>update();
             Filter.TextChanged+=(s,e)=>update();
-            Subs.SelectionChanged+=async(s,e)=>{
-                captions.Clear();Caption.Text="";
-                if(Subs.SelectedIndex<=0)return;
-                int i=Subs.SelectedIndex-1;
-                var token=media.Token;
-                await Guard(async()=>{
-                    var json=JObject.Parse(await api.Read(languages[i],token));
-                    token.ThrowIfCancellationRequested();
-                    if(Subs.SelectedIndex==i+1)
-                        captions=json["body"].Select(t=>new Cue{At=(double)t["from"],End=(double)t["to"],Text=(string)t["content"]}).ToList();
-                });
-            };
+        }
+        async Task PickSubtitle(int index)
+        {
+            captions.Clear();Caption.Text="";
+            subtitle=index;ShowChoices();
+            if(index<0)return;
+            var token=media.Token;
+            var json=JObject.Parse(await api.Read(subtitles[index][1],token));
+            token.ThrowIfCancellationRequested();
+            if(subtitle==index)
+                captions=json["body"].Select(t=>new Cue{At=(double)t["from"],End=(double)t["to"],Text=(string)t["content"]}).ToList();
         }
         void ToggleDanmaku(object sender,RoutedEventArgs e)
         {
             barrage.Enabled=!barrage.Enabled;barrage.Clear();
-            ChatGlyph.Opacity=barrage.Enabled?1:.38;
-            Windows.UI.Xaml.Automation.AutomationProperties.SetName(ChatGlyph,barrage.Enabled?"弹幕已开":"弹幕已关");
+            ShowChoices();
+            Toast(barrage.Enabled?"弹幕已开启":"弹幕已关闭");
         }
         async Task Extras(long aid,long cid,CancellationToken ct)
         {
@@ -172,16 +168,18 @@ namespace Voyage
                 },ct);
                 ct.ThrowIfCancellationRequested();barrage.Load(data);
             }
-            catch(Exception e){if(!ct.IsCancellationRequested)Status.Text="弹幕 · "+e.Message;}
+            catch(Exception e){if(!ct.IsCancellationRequested)Toast("弹幕加载失败："+e.Message);}
             try
             {
                 var info=await api.Subtitles(aid,cid,ct);ct.ThrowIfCancellationRequested();
                 foreach(var t in info.SelectToken("subtitle.subtitles") as JArray ?? new JArray())
                 {
-                    languages.Add(Url((string)t["subtitle_url"]));Subs.Items.Add((string)t["lan_doc"]);
+                    subtitles.Add(new[]{(string)t["lan_doc"],Url((string)t["subtitle_url"])});
                 }
+                ShowChoices();
             }
-            catch(Exception e){if(!ct.IsCancellationRequested) Status.Text="字幕 · "+e.Message;}
+            // Most videos have no subtitles, so a failed lookup only leaves the subtitle menu empty.
+            catch(Exception){}
         }
     }
 }

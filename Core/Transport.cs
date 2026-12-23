@@ -24,7 +24,11 @@ namespace Voyage
             {
                 case Failure.Rate:return "请求受到限制，请稍后再试"+suffix;
                 case Failure.Offline:return "无法连接服务器，请检查网络"+suffix;
-                case Failure.Auth:if(code!=0)return "访问受限，请检查登录状态"+suffix;break;
+                case Failure.Auth:
+                    if(code==-101)return "登录已失效，请重新扫码登录"+suffix;
+                    if(code==-111)return "登录校验失败，请重新扫码登录"+suffix;
+                    if(code!=0)return "哔哩哔哩拒绝了这次请求"+(string.IsNullOrWhiteSpace(reason)?"":"："+reason)+suffix;
+                    break;
                 case Failure.Http:return "服务器未能处理请求"+suffix;
             }
             return (string.IsNullOrWhiteSpace(reason)?"请求失败，请稍后再试":reason)+suffix;
@@ -32,7 +36,7 @@ namespace Voyage
         public static Fault From(int n, string message)
         {
             return new Fault(n == 429 || n == -412 || n == -509 || n == -352 || n == 412 ? Failure.Rate :
-                n == -101 || n == -111 || n == 401 || n == 403 || n == -403 ? Failure.Auth :
+                n == -101 || n == -111 || n == 401 || n == 403 || n == -401 || n == -403 ? Failure.Auth :
                 n >= 400 ? Failure.Http : Failure.Service, message, n);
         }
     }
@@ -96,6 +100,22 @@ namespace Voyage
             }
         }
         public void Dispose() { http.Dispose(); }
+        // Writes without these identifiers are rejected by risk control even when the login itself is valid.
+        static readonly string[] DeviceKeys={"buvid3","buvid4","b_nut"};
+        public string DeviceSession => string.Join("; ",DeviceKeys.Where(k=>Cookie(k)!="").Select(k=>k+"="+Cookie(k)));
+        public void RestoreDevice(string saved)
+        {
+            foreach(var field in (saved??"").Split(';'))
+            {
+                var kv=field.Trim().Split(new[]{'='},2);
+                if(kv.Length==2 && DeviceKeys.Contains(kv[0]) && Cookie(kv[0])=="")Identify(kv[0],kv[1]);
+            }
+        }
+        void Identify(string name,string value)
+        {
+            if(!string.IsNullOrEmpty(value))
+                lock(sync) jar.Add(new Uri(Api),new Cookie(name,value,"/",".bilibili.com"));
+        }
         public static JToken Decode(string json)
         {
             JObject root;
@@ -109,7 +129,7 @@ namespace Voyage
                 throw new Fault(Failure.Verification,"哔哩哔哩要求安全验证，请登录或稍后重试");
             return data;
         }
-        public async Task<string> Read(string url, CancellationToken ct, string form = null)
+        public async Task<string> Read(string url, CancellationToken ct, string form = null, string page = null)
         {
             var uri = new Uri(url);
             if(uri.Scheme!="https" || !(uri.Host.EndsWith(".bilibili.com") || uri.Host.EndsWith(".hdslb.com") || uri.Host.EndsWith(".bilivideo.com")))
@@ -124,7 +144,13 @@ namespace Voyage
                     string cookie;
                     lock(sync) cookie = jar.GetCookieHeader(uri);
                     if(cookie.Length>0) req.Headers.TryAddWithoutValidation("Cookie",cookie);
-                    if(form!=null) req.Content = new StringContent(form,Encoding.UTF8,"application/x-www-form-urlencoded");
+                    if(form!=null) req.Content = new StringContent(form,Encoding.UTF8,form.StartsWith("{")?"application/json":"application/x-www-form-urlencoded");
+                    if(page!=null)
+                    {
+                        var from=new Uri(page);
+                        req.Headers.Referrer=from;
+                        if(form!=null) req.Headers.TryAddWithoutValidation("Origin","https://"+from.Host);
+                    }
                     using(var res = await http.SendAsync(req,timeout.Token).ConfigureAwait(false))
                     {
                         if(!res.IsSuccessStatusCode) throw Fault.From((int)res.StatusCode,res.ReasonPhrase);
@@ -151,7 +177,7 @@ namespace Voyage
 
         string pair;
         long renew;
-        async Task<JToken> Get(string path, CancellationToken ct, bool sign=false, int ttl=0)
+        async Task<JToken> Get(string path, CancellationToken ct, bool sign=false, int ttl=0, string page=null)
         {
             ct.ThrowIfCancellationRequested();
             Tuple<DateTime,JToken> value;
@@ -161,13 +187,8 @@ namespace Voyage
                 try
                 {
                     var url = path.StartsWith("/") ? Api+path : path;
-                    if(sign)
-                    {
-                        if(pair==null || Now>=renew) { pair=await Keys(ct); renew=Now+1800; }
-                        int mark=url.IndexOf('?');
-                        url=url.Substring(0,mark+1)+Wbi.Sign(url.Substring(mark+1),pair,Now);
-                    }
-                    var result=Decode(await Read(url,ct));
+                    if(sign) url=await Signed(url,ct);
+                    var result=Decode(await Read(url,ct,null,page));
                     lock(sync) if(ttl>0)
                     {
                         if(cache.Count>=12) cache.Remove(cache.Keys.First());
@@ -182,11 +203,23 @@ namespace Voyage
                 }
             }
         }
-        async Task<JToken> Post(string path,string body,CancellationToken ct)
+        async Task<string> Signed(string url,CancellationToken ct)
+        {
+            if(pair==null || Now>=renew) { pair=await Keys(ct); renew=Now+1800; }
+            int mark=url.IndexOf('?');
+            return url.Substring(0,mark+1)+Wbi.Sign(url.Substring(mark+1),pair,Now);
+        }
+        async Task<JToken> Post(string path,string body,CancellationToken ct,string page="https://www.bilibili.com/",bool sign=false)
         {
             var csrf=Cookie("bili_jct");
             if(csrf=="") throw new Fault(Failure.Auth,"请先扫码登录");
-            var result=Decode(await Read(path.StartsWith("/")?Api+path:path,ct,body+"&csrf="+csrf+"&csrf_token="+csrf));
+            await Device(ct);
+            var url=path.StartsWith("/")?Api+path:path;
+            if(sign) url=await Signed(url,ct);
+            // JSON endpoints take the token from the address instead of the body.
+            if(body.StartsWith("{")) url+=(url.Contains("?")?"&":"?")+"csrf="+csrf;
+            else body+="&csrf="+csrf+"&csrf_token="+csrf;
+            var result=Decode(await Read(url,ct,body,page));
             lock(sync) cache.Clear();
             return result;
         }

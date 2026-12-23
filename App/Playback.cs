@@ -5,12 +5,9 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
-using Windows.UI.ViewManagement;
+using Windows.UI.Xaml.Media;
 using Windows.Foundation.Metadata;
 using Windows.Media.Core;
-using Windows.System.Display;
-using Windows.System.Profile;
 using Newtonsoft.Json.Linq;
 
 namespace Voyage
@@ -22,11 +19,7 @@ namespace Voyage
         Task chat;
         IDisposable source;
         long aid,cid,ep,room;
-        bool full,drag,initializing,opening;
-        bool looping,screenLocked;
-        bool mobile=>AnalyticsInfo.VersionInfo.DeviceFamily=="Windows.Mobile";
-        bool fullscreenEntered;
-        readonly DisplayRequest displayRequest=new DisplayRequest();
+        bool drag,opening,ended,looping;
         int generation;
         bool recovering;
         bool live=>room!=0;
@@ -34,92 +27,58 @@ namespace Voyage
         int refreshed;
         double resume;
         readonly DispatcherTimer clock=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(40)};
-        readonly DispatcherTimer controlTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};
         DateTime progress,save;
         double previous;
-        readonly int[] videoQ={16,32,64,80,112,116,120};
-        readonly int[] liveQ={80,150,250,400,10000};
-        void LayoutChanged(object sender,SizeChangedEventArgs e)=>Layout();
-        void Layout()
-        {
-            if(Stage==null || Shelf==null)return;
-            bool watching=Stage.Visibility==On;
-            bool wide=watching && !full && !mobile && (ActualWidth>=720 || (ActualWidth>=600 && ActualHeight<480));
-            ArrangeShell();
-            Header.Visibility=full?Off:On;Notice.Visibility=full || view==null?Off:On;
-            DetailRegion.Visibility=full?Off:On;
-            Body.ColumnDefinitions[1].Width=new GridLength(wide?Math.Max(290,Math.Min(415,ActualWidth*.42)):0);
-            Grid.SetRowSpan(Stage,full||wide?2:1);
-            Grid.SetColumn(DetailRegion,wide?1:0);
-            Grid.SetRow(DetailRegion,wide?0:1);
-            Grid.SetRowSpan(DetailRegion,wide?2:1);
-            if(full||wide)Stage.Height=double.NaN;
-            else if(mobile && DetailPivot.SelectedIndex>0)Stage.Height=Math.Min(ActualWidth*.5625+52,Math.Max(145,ActualHeight*.37));
-            else Stage.Height=Math.Min(ActualWidth*.5625+88,Math.Max(130,ActualHeight*(mobile ? .57 : .54)));
-            bool landscape=ActualWidth>ActualHeight;
-            bool showAdvanced=!mobile || landscape;
-            QualityButton.Visibility=showAdvanced?On:Off;
-            SpeedButton.Visibility=showAdvanced && !live?On:Off;
-            SubsButton.Visibility=showAdvanced && !live?On:Off;
-            Heading.MaxLines=watching && !wide?1:2;
-        }
+        static readonly int[] videoQ={16,32,64,80,112,116,120};
+        static readonly int[] liveQ={80,150,250,400,10000};
+        static readonly string[] videoNames={"360P","480P","720P","1080P","1080P+","高帧率","4K"};
+        static readonly string[] liveNames={"流畅","高清","超清","蓝光","原画"};
+        static readonly double[] rates={.5,.75,1,1.25,1.5,2};
+        int quality,rate=2,subtitle=-1;
+        bool Playing=>Player.CurrentState==MediaElementState.Playing;
+        double Length=>Player.NaturalDuration.HasTimeSpan?Player.NaturalDuration.TimeSpan.TotalSeconds:0;
+
         void InitPlayback()
         {
             InitOverlay();
-            controlTimer.Tick+=(s,e)=>HideTransport();
-            Stage.AddHandler(PointerMovedEvent,new PointerEventHandler((s,e)=>{if(full)RevealTransport();}),true);
-            Stage.AddHandler(PointerPressedEvent,new PointerEventHandler((s,e)=>{if(full)RevealTransport();}),true);
-            Player.DoubleTapped+=(s,e)=>{
-                if(Setting("videoGesture",1)!=0)Toggle(null,null);
-            };
-            Speed.ItemsSource=new[]{"0.5×","0.75×","1×","1.25×","1.5×","2×"};
-            Speed.SelectedIndex=2;
-            Speed.SelectionChanged+=(s,e)=>Rate();
+            InitControls();
+            looping=Setting("loopPlayback",0)!=0;
             Volume.Value=Setting("volume",62);Player.Volume=Volume.Value/100;
             Volume.ValueChanged+=(s,e)=>{Player.Volume=Volume.Value/100;settings["volume"]=Volume.Value;};
-            Quality.SelectionChanged+=async(s,e)=>{if(!initializing && Quality.SelectedIndex>=0)await Guard(Restart);};
-            looping=Setting("loopPlayback",0)!=0;
-            LoopButton.Content=looping?"循环：开":"循环：关";
-            Seek.AddHandler(PointerPressedEvent,new PointerEventHandler((s,e)=>drag=true),true);
-            Seek.AddHandler(PointerReleasedEvent,new PointerEventHandler((s,e)=>{
-                drag=false;if(Player.CanSeek)Player.Position=TimeSpan.FromSeconds(Seek.Value);
-            }),true);
-            Seek.PointerCanceled+=(s,e)=>drag=false;
-            Seek.KeyUp+=(s,e)=>{if(Player.CanSeek)Player.Position=TimeSpan.FromSeconds(Seek.Value);};
             Player.MediaOpened+=(s,e)=>{
                 opening=false;progress=DateTime.UtcNow;
-                if(!live && Player.CanSeek && resume>1 && Player.NaturalDuration.HasTimeSpan && resume<Player.NaturalDuration.TimeSpan.TotalSeconds-3)
+                if(!live && Player.CanSeek && resume>1 && resume<Length-3)
                     Player.Position=TimeSpan.FromSeconds(resume);
-                Rate();
-                Status.Text=live?"直播中":"正在播放 · "+Player.NaturalVideoWidth+" × "+Player.NaturalVideoHeight;
+                Note(null);
+                Layout();SlideStage();
             };
+            Player.CurrentStateChanged+=(s,e)=>{if(Playing)Rate();ShowState();};
             Player.MediaFailed+=async(s,e)=>{
                 if(media.IsCancellationRequested || Stage.Visibility!=On)return;
                 await Guard(()=>Recover((source as DashSource)?.Error??e.ErrorMessage));
             };
             Player.MediaEnded+=async(s,e)=>{
                 if(live)await Guard(()=>Recover("直播流结束"));
-                else if(looping)await Guard(Restart);
-                else {settings.Remove(positionKey);clock.Stop();PlayGlyph.Symbol=Symbol.Refresh;}
+                else if(looping)await Guard(()=>Restart(0));
+                else {ended=true;settings.Remove(positionKey);clock.Stop();barrage.Clear();ShowState();Reveal();}
             };
             clock.Tick+=Tick;
             Application.Current.Suspending+=(s,e)=>Remember();
         }
         void Rate()
         {
-            try {if(!live && Player.CurrentState==Windows.UI.Xaml.Media.MediaElementState.Playing)
-                    Player.PlaybackRate=new[]{.5,.75,1,1.25,1.5,2}[Speed.SelectedIndex];}
-            catch { Status.Text="当前播放源不支持此倍速"; }
+            if(live || Player.PlaybackRate==rates[rate])return;
+            try {Player.PlaybackRate=rates[rate];}
+            catch {Toast("当前播放源不支持此倍速");}
         }
         void Remember()
         {
-            if(cid>0 && !live && Player.Position.TotalSeconds>2)settings[positionKey]=Player.Position.TotalSeconds;
+            if(cid>0 && !live && !ended && Player.Position.TotalSeconds>2)settings[positionKey]=Player.Position.TotalSeconds;
         }
         async void Tick(object sender,object args)
         {
             double pos=Player.Position.TotalSeconds;
-            bool playing=Player.CurrentState==Windows.UI.Xaml.Media.MediaElementState.Playing;
-            if(playing)
+            if(Playing)
             {
                 barrage.Time=pos;Overlay.Invalidate();
                 if(captions.Count>0)Caption.Text=captions.FirstOrDefault(c=>c.At<=pos && pos<c.End)?.Text??"";
@@ -128,83 +87,55 @@ namespace Voyage
             if(Math.Abs(pos-previous)>.15)
             {
                 previous=pos;progress=now;
-                if(!drag && !live && Player.NaturalDuration.HasTimeSpan)
+                if(!drag && !live && Length>0)
                 {
-                    Seek.Maximum=Player.NaturalDuration.TimeSpan.TotalSeconds;Seek.Value=pos;
-                    Time.Text=Clock(pos)+" / "+Clock(Seek.Maximum);
+                    Seek.Maximum=Length;Seek.Value=pos;
+                    Elapsed.Text=Clock(pos);Total.Text=Clock(Length);
                 }
                 if((now-save).TotalSeconds>7){save=now;Remember();}
             }
-            PlayGlyph.Symbol=playing?Symbol.Pause:Symbol.Play;
-            if(!recovering && (opening || playing || Player.CurrentState==Windows.UI.Xaml.Media.MediaElementState.Buffering)
+            if(!recovering && (opening || Playing || Player.CurrentState==MediaElementState.Buffering)
                 && (now-progress).TotalSeconds>17)await Guard(()=>Recover("播放连接停滞"));
         }
-        void Toggle(object sender,RoutedEventArgs e)
+        async void Toggle(object sender,RoutedEventArgs e)
         {
-            if(Player.CurrentState==Windows.UI.Xaml.Media.MediaElementState.Playing)Player.Pause();
-            else {clock.Start();progress=DateTime.UtcNow;Player.Play();Rate();}
+            if(ended){await Guard(()=>Restart(0));return;}
+            if(Playing)Player.Pause();
+            else {clock.Start();progress=DateTime.UtcNow;Player.Play();}
         }
-        void Full(object sender,RoutedEventArgs e)
+        void SeekTo(double seconds)
         {
-            var window=ApplicationView.GetForCurrentView();
-            if(!full)
-            {
-                try{fullscreenEntered=window.TryEnterFullScreenMode();}
-                catch(Exception ex){Status.Text="系统未允许沉浸式全屏："+ex.Message;return;}
-                if(!fullscreenEntered){Status.Text="系统未允许沉浸式全屏，请旋转设备或使用窗口最大化";return;}
-                full=true;
-            }
-            else
-            {
-                if(fullscreenEntered && window.IsFullScreenMode)window.ExitFullScreenMode();
-                fullscreenEntered=false;full=false;
-            }
-            ScreenGlyph.Symbol=full?Symbol.BackToWindow:Symbol.FullScreen;
-            if(full)RevealTransport();else {controlTimer.Stop();Transport.IsHitTestVisible=true;Transport.Visibility=On;}
-            Layout();
+            if(live || !Player.CanSeek || Length<=0)return;
+            seconds=Math.Max(0,Math.Min(Length-.5,seconds));
+            Seek.Value=seconds;Elapsed.Text=Clock(seconds);
+            progress=DateTime.UtcNow;
+            if(ended){_=Guard(()=>Restart(seconds));return;}
+            Player.Position=TimeSpan.FromSeconds(seconds);
         }
-        void RevealTransport()
+        async Task PickSpeed(int index)
         {
-            if(!full)return;
-            Transport.IsHitTestVisible=true;
-            Transport.Visibility=On;
-            controlTimer.Stop();controlTimer.Start();
+            rate=index;ShowChoices();
+            // Older systems can only change speed on single-file sources, so switch over to one.
+            if(source is DashSource && !DashSource.Adjustable && rates[rate]!=1)await Restart();
+            else Rate();
         }
-        void HideTransport()
+        async Task PickQuality(int index)
         {
-            controlTimer.Stop();
-            if(!full)return;
-            Transport.Visibility=Off;
-            Transport.IsHitTestVisible=false;
+            quality=index;settings[live?"liveQuality":"videoQuality"]=(double)index;
+            ShowChoices();
+            await Restart();
         }
-        void ToggleLoop(object sender,RoutedEventArgs e)
-        {
-            looping=!looping;settings["loopPlayback"]=looping?1.0:0.0;
-            LoopGlyph.Opacity=looping?1:.58;
-            LoopButton.Content=looping?"循环：开":"循环：关";
-        }
-        void ToggleScreenLock(object sender,RoutedEventArgs e)
-        {
-            try
-            {
-                if(screenLocked){displayRequest.RequestRelease();screenLocked=false;}
-                else{displayRequest.RequestActive();screenLocked=true;}
-                LockGlyph.Opacity=screenLocked?1:.58;
-                ScreenLockButton.Content=screenLocked?"常亮：开":"常亮：关";
-            }
-            catch(Exception ex){Status.Text="无法保持屏幕常亮："+ex.Message;}
-        }
-        async void Retry(object sender,RoutedEventArgs e)=>await Guard(Restart);
+        async void Retry(object sender,RoutedEventArgs e)=>await Guard(()=>Restart());
         async Task StopMedia()
         {
-            if(screenLocked){try{displayRequest.RequestRelease();}catch{}screenLocked=false;LockGlyph.Opacity=.58;}
-            Remember();clock.Stop();controlTimer.Stop();generation++;recovering=false;media.Cancel();attempt?.Cancel();
-            if(full)Full(null,null);
+            Remember();clock.Stop();generation++;recovering=false;media.Cancel();attempt?.Cancel();
+            LeaveStage();
             Stage.Visibility=Off;Composer.Visibility=Off;
             Player.Source=null;source?.Dispose();source=null;plans.Clear();
-            cid=room=aid=ep=0;opening=false;
+            cid=room=aid=ep=0;opening=ended=false;
             barrage.Load(new List<Cue>());captions.Clear();Caption.Text="";
-            Subs.Items.Clear();languages.Clear();
+            subtitles.Clear();subtitle=-1;
+            KeepAwake();
             var old=chat;chat=null;if(old!=null)await old;
             Layout();
         }
@@ -214,31 +145,34 @@ namespace Voyage
             media=new CancellationTokenSource();
             var ct=media.Token;
             aid=video;cid=part;ep=episode;room=channel;
-            Stage.Visibility=On;Layout();
-            initializing=true;
-            Quality.ItemsSource=live?new[]{"流畅","高清","超清","蓝光","原画"}:new[]{"最高 360P","最高 480P","最高 720P","最高 1080P","优先 1080P+","优先高帧率","最高 4K"};
-            Quality.SelectedIndex=live?1:2;initializing=false;
-            Subs.Items.Add("字幕关");Subs.SelectedIndex=0;
-            Subs.Visibility=Speed.Visibility=Seek.Visibility=live?Off:On;
-            Composer.Visibility=live?On:Off;
-            Time.Text=live?"直播":"";
+            quality=(int)Setting(live?"liveQuality":"videoQuality",live?1:2);
+            Seek.Value=0;Elapsed.Text=Total.Text=Clock(0);
+            Timeline.Visibility=live?Off:On;LiveLabel.Visibility=live?On:Off;LiveLabel.Text="直播中";
+            Composer.Visibility=On;
+            Draft.PlaceholderText=ShotDraft.PlaceholderText=live?"发送直播弹幕":"发个弹幕吧";
+            Draft.MaxLength=ShotDraft.MaxLength=live?30:100;
+            Stage.Visibility=On;ShowChoices();
+            EnterStage();
+            Layout();
+            Note("正在获取播放源…",true);
             barrage.Live=live;
             if(live)
             {
                 var wire=new Chat(api);
                 int received=0;
-                wire.Message+=m=>{if(!ct.IsCancellationRequested){barrage.Receive(m);Time.Text="直播 · "+(++received);}};
-                wire.State+=s=>{if(!ct.IsCancellationRequested)Status.Text=s;};
+                wire.Message+=m=>{if(!ct.IsCancellationRequested){barrage.Receive(m);LiveLabel.Text="直播中 · 弹幕 "+(++received);}};
                 chat=wire.Run(room,ct);
             }
             else _=Extras(aid,cid,ct);
-            resume=live?0:Setting(positionKey,0);
-            await Restart();
+            await Restart(live?0:Setting(positionKey,0));
         }
-        async Task Restart()
+        Task Restart()=>Restart(!live && Player.Position.TotalSeconds>1?Player.Position.TotalSeconds:resume);
+        async Task Restart(double from)
         {
             if(media.IsCancellationRequested)return;
-            if(!live && Player.Position.TotalSeconds>1)resume=Player.Position.TotalSeconds;
+            // Clearing the source first keeps Recover from reading the old position back as the resume point.
+            Player.Source=null;
+            resume=from;ended=false;
             refreshed=0;plans.Clear();clock.Start();await Recover(null);
         }
         // MFVideoFormat_HEVC and AV01 FOURCC GUIDs. Keep WinRT types inside the gated call.
@@ -259,13 +193,11 @@ namespace Voyage
         {
             if(live)
             {
-                int quality=liveQ[Quality.SelectedIndex];
-                var list=await api.LiveUrls(room,quality,ct);
+                var list=await api.LiveUrls(room,liveQ[quality],ct);
                 ct.ThrowIfCancellationRequested();
                 foreach(var url in list)
                 {
                     plans.Enqueue(async token=>{
-                        Status.Text="直播 · "+url.Host;
                         if(url.AbsolutePath.EndsWith(".flv"))
                         {
                             var flv=new FlvSource(token);source=flv;
@@ -281,7 +213,7 @@ namespace Voyage
                 }
                 return;
             }
-            int q=videoQ[Quality.SelectedIndex];
+            int q=videoQ[quality];
             var a=aid;var c=cid;var episode=ep;
             JToken data=null;
             Func<bool,CancellationToken,Task> open=async(extended,token)=>{
@@ -295,9 +227,12 @@ namespace Voyage
                 var dash=new DashSource(v,sound,token);source=dash;
                 Player.SetMediaStreamSource(dash.Source);
             };
-            if(ApiInformation.IsMethodPresent("Windows.Media.Core.CodecQuery","FindAllAsync"))
-                plans.Enqueue(t=>open(true,t));
-            plans.Enqueue(t=>open(false,t));
+            if(DashSource.Adjustable || rates[rate]==1)
+            {
+                if(ApiInformation.IsMethodPresent("Windows.Media.Core.CodecQuery","FindAllAsync"))
+                    plans.Enqueue(t=>open(true,t));
+                plans.Enqueue(t=>open(false,t));
+            }
             plans.Enqueue(async token=>{
                 var progressive=await api.Player(a,c,q,false,token,episode);
                 token.ThrowIfCancellationRequested();
@@ -324,9 +259,9 @@ namespace Voyage
                     if(plans.Count==0 && refreshed>=2)
                     {
                         opening=false;clock.Stop();
-                        Status.Text="所有播放源均无法使用，请换画质或重试 · "+reason;return;
+                        Note("暂时无法播放，可以换个清晰度或重试\n"+reason,false);return;
                     }
-                    Status.Text=reason==null?"正在获取播放源…":"切换播放源 · "+reason;
+                    Note(reason==null?"正在获取播放源…":"正在切换播放源…",true);
                     try
                     {
                         if(plans.Count==0){refreshed++;await Plans(ct);}
@@ -344,10 +279,26 @@ namespace Voyage
             }
             finally {if(generation==run)recovering=false;}
         }
-        async void Send(object sender,RoutedEventArgs e)
+        async void Send(object sender,RoutedEventArgs e)=>await SendDanmaku(Draft);
+        bool sending;
+        async Task<bool> SendDanmaku(TextBox box)
         {
-            if(room==0 || string.IsNullOrWhiteSpace(Draft.Text))return;
-            await Guard(async()=>{await api.Say(room,Draft.Text,media.Token);Draft.Text="";Status.Text="已发送";});
+            var text=box.Text.Trim();
+            if(sending || text=="" || (!live && cid==0))return false;
+            if(api.Account==""){Toast("登录后才能发弹幕");return false;}
+            bool sent=false;
+            sending=true;SendButton.IsEnabled=false;
+            try
+            {
+                await Guard(async()=>{
+                    // Live messages come back through the chat connection; a video only shows them after a reload.
+                    if(live)await api.Say(room,text,media.Token);
+                    else {await api.Danmaku(aid,cid,Player.Position.TotalSeconds,text,media.Token);barrage.Receive(text);}
+                    box.Text="";sent=true;Toast("弹幕已发送");
+                });
+            }
+            finally {sending=false;SendButton.IsEnabled=true;}
+            return sent;
         }
     }
 }

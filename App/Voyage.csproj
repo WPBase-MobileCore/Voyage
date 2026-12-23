@@ -35,6 +35,8 @@
     <AppxManifest Include="Package.appxmanifest" />
     <Content Include="Assets\*.png" />
     <Compile Include="*.cs" />
+    <Compile Include="..\Background\TileFeed.cs"><Link>TileFeed.cs</Link></Compile>
+    <ProjectReference Include="..\Background\Voyage.Background.csproj"><Project>{5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}</Project><Name>Voyage.Background</Name></ProjectReference>
     <Compile Remove="Smoke.cs" Condition="'$(Configuration)'!='Debug'"/>
     <None Include="Default.rd.xml" />
     <PackageReference Include="Microsoft.NETCore.UniversalWindowsPlatform" Version="5.4.7" />

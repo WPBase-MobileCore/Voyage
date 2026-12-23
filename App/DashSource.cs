@@ -56,9 +56,13 @@ namespace Voyage
             picture=new VideoStreamDescriptor(props);
             var sound=new AudioStreamDescriptor(AudioEncodingProperties.CreateAac((uint)a.Rate,(uint)a.Channels,128000));
             Source=new MediaStreamSource(picture,sound){Duration=TimeSpan.FromTicks(Math.Max(v.Length,a.Length)),CanSeek=true,BufferTime=TimeSpan.FromSeconds(2)};
+            if(Adjustable)AllowSpeed(Source);
             Source.Starting+=Start;
             Source.SampleRequested+=Pull;
         }
+        // Without this declaration (added in 15063) the system accepts a playback rate but keeps playing at normal speed.
+        internal static readonly bool Adjustable=Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent("Windows.Media.Core.MediaStreamSource","MaxSupportedPlaybackRate");
+        static void AllowSpeed(MediaStreamSource source){source.MaxSupportedPlaybackRate=2;}
         async void Start(MediaStreamSource sender,MediaStreamSourceStartingEventArgs args)
         {
             var request=args.Request;

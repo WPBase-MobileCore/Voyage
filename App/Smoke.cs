@@ -10,6 +10,9 @@ namespace Voyage
 {
     static class Smoke
     {
+        // Desktop stand-in for a phone: create LocalState\phone.txt, then size the window like one.
+        public static readonly bool Phone=System.IO.File.Exists(System.IO.Path.Combine(ApplicationData.Current.LocalFolder.Path,"phone.txt"));
+
         static async Task<DashTrack> Local(string name,bool sound)
         {
             var folder=ApplicationData.Current.LocalFolder;
@@ -64,6 +67,23 @@ namespace Voyage
                             await FileIO.AppendTextAsync(log,DateTime.Now+" "+use+" "+res.StatusCode+"\r\n");
                         }
                         catch(Exception e) {await FileIO.AppendTextAsync(log,DateTime.Now+" "+use+" "+e.Message+" "+e.HResult+"\r\n");}
+                    }
+                    return true;
+                }
+                if(test=="post")
+                {
+                    // A made-up token never reaches an account: accepted requests end in -101, blocked ones in HTTP 403.
+                    using(var guest=new Bili("bili_jct=00000000000000000000000000000000"))
+                    {
+                        var calls=new System.Collections.Generic.Dictionary<string,Func<Task>>{
+                            {"coin",()=>guest.Coin(2,ct)},{"like",()=>guest.Like(2,ct)},{"follow",()=>guest.Follow(2,ct)},
+                            {"later",()=>guest.Later(2,ct)},{"say",()=>guest.Say(1,"test",ct)}
+                        };
+                        foreach(var call in calls)
+                        {
+                            try{await call.Value();await FileIO.AppendTextAsync(log,call.Key+" accepted\r\n");}
+                            catch(Fault e){await FileIO.AppendTextAsync(log,call.Key+" "+e.Kind+" "+e.Code+" "+e.Message+"\r\n");}
+                        }
                     }
                     return true;
                 }
@@ -126,6 +146,7 @@ namespace Voyage
                     await FileIO.AppendTextAsync(log,player.CurrentState+" "+player.Position.TotalMilliseconds+" "+player.NaturalVideoWidth+"x"+player.NaturalVideoHeight+" "+source?.Times+" "+source?.Error+" "+fail+"\r\n");
                     if(fail!=null) break;
                     if(i==10 && test!="live" && test!="flv") player.Position=TimeSpan.FromSeconds(90);
+
                 }
                 player.Stop();
                 source?.Dispose();

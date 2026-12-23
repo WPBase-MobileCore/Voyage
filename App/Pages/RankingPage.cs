@@ -4,7 +4,7 @@ namespace Voyage
 {
     internal sealed class RankingPage : FeedPage
     {
-        internal RankingPage(MainPage shell):base(shell,"排行","全站排行榜"){}
+        internal RankingPage(MainPage shell):base(shell,"排行"){}
         protected override Entry[] Parse(JToken data)
         {
             var rows=base.Parse(data);

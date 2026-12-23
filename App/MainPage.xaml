@@ -14,18 +14,25 @@
    <Setter Property="VerticalContentAlignment" Value="Center"/>
    <Setter Property="FontSize" Value="16"/>
   </Style>
+  <Style TargetType="Button" x:Key="StageButton">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Padding" Value="8,0"/>
+   <Setter Property="MinWidth" Value="44"/>
+   <Setter Property="Height" Value="44"/>
+  </Style>
  </Page.Resources>
  <Grid x:Name="Root" SizeChanged="LayoutChanged" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
   <SplitView x:Name="Shell" OpenPaneLength="204" CompactPaneLength="52" DisplayMode="Overlay"
-             PaneBackground="#102635">
+             PaneBackground="{ThemeResource SystemControlBackgroundChromeMediumLowBrush}">
    <SplitView.Pane>
-    <Grid RequestedTheme="Dark">
+    <Grid>
      <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <StackPanel Orientation="Horizontal">
       <Button Width="52" Height="56" Style="{StaticResource Link}" Click="ToggleMenu" AutomationProperties.Name="收起菜单">
        <FontIcon Glyph="&#xE700;" FontSize="20"/>
       </Button>
-      <Image Width="28" Height="28" Source="Assets/BilibiliIcon.png"/>
+      <Grid Width="28" Height="28"><Ellipse Fill="#102635"/><Image Width="24" Height="24" Source="Assets/BilibiliIcon.png"/></Grid>
       <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
        <TextBlock Text="bilibili re:uwp" FontSize="16"/>
        <TextBlock Text="WPBASE" CharacterSpacing="110" Opacity=".62" FontSize="10"/>
@@ -43,7 +50,7 @@
       <ListView.ItemTemplate>
        <DataTemplate>
         <Grid Height="46" AutomationProperties.Name="{Binding Title}" ToolTipService.ToolTip="{Binding Title}">
-         <Border Visibility="{Binding Highlight}" Background="#20FFFFFF" BorderThickness="4,0,0,0" BorderBrush="{ThemeResource SystemControlBackgroundAccentBrush}"/>
+         <Border Visibility="{Binding Highlight}" Background="{ThemeResource SystemControlHighlightListAccentLowBrush}" BorderThickness="4,0,0,0" BorderBrush="{ThemeResource SystemControlBackgroundAccentBrush}"/>
          <StackPanel Orientation="Horizontal">
           <FontIcon Width="52" FontSize="18" Glyph="{Binding Icon}" VerticalAlignment="Center" Opacity=".9"/>
           <TextBlock Text="{Binding Title}" FontSize="16" VerticalAlignment="Center"/>
@@ -62,133 +69,166 @@
     </Grid>
    </SplitView.Pane>
    <Grid>
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <Grid x:Name="Header" Height="56" Margin="0,0,6,0">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Grid x:Name="Header" Height="50" Margin="0,0,6,0">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <Button x:Name="Hamburger" Width="50" Click="ToggleMenu" Style="{StaticResource Link}" AutomationProperties.Name="打开菜单">
       <FontIcon Glyph="&#xE700;" FontSize="20"/>
      </Button>
      <Button x:Name="Back" Grid.Column="1" Width="46" Click="GoBack" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="返回">
       <FontIcon Glyph="&#xE72B;" FontSize="19"/>
      </Button>
-     <TextBlock Grid.Column="2" x:Name="PageTitle" VerticalAlignment="Center" FontSize="28" FontWeight="Light" TextTrimming="CharacterEllipsis"/>
-     <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource Link}" Width="44" Click="GoHome" AutomationProperties.Name="回到首页" ToolTipService.ToolTip="回到首页">
+     <TextBlock Grid.Column="2" x:Name="PageTitle" VerticalAlignment="Center" FontSize="22" FontWeight="SemiLight" TextTrimming="CharacterEllipsis"/>
+     <Button x:Name="ViewButton" Grid.Column="3" Style="{StaticResource Link}" Width="44" Click="ToggleView" AutomationProperties.Name="切换卡片或列表视图" ToolTipService.ToolTip="切换卡片或列表视图">
+      <FontIcon x:Name="ViewGlyph" Glyph="&#xE8FD;" FontSize="17"/>
+     </Button>
+     <Button x:Name="RefreshButton" Grid.Column="4" Style="{StaticResource Link}" Width="44" Click="RefreshChannel" AutomationProperties.Name="刷新" ToolTipService.ToolTip="刷新">
+      <FontIcon Glyph="&#xE72C;" FontSize="17"/>
+     </Button>
+     <Button x:Name="HomeButton" Grid.Column="5" Style="{StaticResource Link}" Width="44" Click="GoHome" AutomationProperties.Name="回到首页" ToolTipService.ToolTip="回到首页">
       <FontIcon Glyph="&#xE80F;" FontSize="18"/>
      </Button>
-     <Button x:Name="FindButton" Grid.Column="4" Style="{StaticResource Link}" Width="44" Click="Find" AutomationProperties.Name="搜索" ToolTipService.ToolTip="搜索">
+     <Button x:Name="FindButton" Grid.Column="6" Style="{StaticResource Link}" Width="44" Click="Find" AutomationProperties.Name="搜索" ToolTipService.ToolTip="搜索">
       <FontIcon Glyph="&#xE721;" FontSize="18"/>
-     </Button>
-     <Button Grid.Column="5" Style="{StaticResource Link}" Width="44" Click="Settings" AutomationProperties.Name="我的与设置" ToolTipService.ToolTip="我的与设置">
-      <FontIcon Glyph="&#xE77B;" FontSize="18"/>
      </Button>
     </Grid>
     <ContentControl Grid.Row="1" x:Name="ChannelHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False"/>
-  <Grid Grid.Row="1" x:Name="Body" Visibility="Collapsed">
-   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
-   <Grid x:Name="Stage" Visibility="Collapsed" Background="Black" RequestedTheme="Dark">
-    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <MediaElement x:Name="Player" AutoPlay="True" Stretch="Uniform"/>
-    <draw:CanvasControl x:Name="Overlay" IsHitTestVisible="False"/>
-    <TextBlock x:Name="Caption" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,12,12,18" FontSize="19" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" IsHitTestVisible="False"/>
-    <StackPanel Grid.Row="1" x:Name="Transport" Margin="6,0">
-     <Grid>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <Button Style="{StaticResource Link}" x:Name="Play" Click="Toggle" Width="46" AutomationProperties.Name="播放或暂停">
-       <SymbolIcon x:Name="PlayGlyph" Symbol="Pause"/>
-      </Button>
-      <Slider x:Name="Seek" Grid.Column="1" Margin="6,0" VerticalAlignment="Center" IsThumbToolTipEnabled="False"/>
-      <TextBlock x:Name="Time" Grid.Column="2" VerticalAlignment="Center" Margin="4,0"/>
-     </Grid>
-     <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-      <StackPanel x:Name="TransportExtras" Orientation="Horizontal">
-       <Button x:Name="Expand" Click="Full" Style="{StaticResource Link}" AutomationProperties.Name="切换全屏" ToolTipService.ToolTip="切换全屏">
-        <SymbolIcon x:Name="ScreenGlyph" Symbol="FullScreen"/>
-       </Button>
-       <Button Click="ToggleDanmaku" Style="{StaticResource Link}" AutomationProperties.Name="切换弹幕" ToolTipService.ToolTip="切换弹幕">
-        <SymbolIcon x:Name="ChatGlyph" Symbol="Comment"/>
-       </Button>
-       <Button x:Name="LoopButton" Click="ToggleLoop" Style="{StaticResource Link}" AutomationProperties.Name="循环播放" ToolTipService.ToolTip="循环播放"><SymbolIcon x:Name="LoopGlyph" Symbol="RepeatAll"/></Button>
-       <Button x:Name="ScreenLockButton" Click="ToggleScreenLock" Style="{StaticResource Link}" AutomationProperties.Name="保持屏幕常亮" ToolTipService.ToolTip="保持屏幕常亮"><SymbolIcon x:Name="LockGlyph" Symbol="Pin"/></Button>
-       <Button x:Name="QualityButton" Style="{StaticResource Link}" AutomationProperties.Name="清晰度" ToolTipService.ToolTip="清晰度">
-        <FontIcon Glyph="&#xE9D9;" FontSize="18"/>
-        <Button.Flyout><Flyout Placement="Top"><ComboBox x:Name="Quality" MinWidth="112"/></Flyout></Button.Flyout>
-       </Button>
-       <Button x:Name="SpeedButton" Style="{StaticResource Link}" AutomationProperties.Name="播放速度" ToolTipService.ToolTip="播放速度">
-        <FontIcon Glyph="&#xE100;" FontSize="18"/>
-        <Button.Flyout><Flyout Placement="Top"><ComboBox x:Name="Speed" MinWidth="92"/></Flyout></Button.Flyout>
-       </Button>
-       <Button x:Name="SubsButton" Style="{StaticResource Link}" AutomationProperties.Name="字幕" ToolTipService.ToolTip="字幕">
-        <FontIcon Glyph="&#xE8D2;" FontSize="18"/>
-        <Button.Flyout><Flyout Placement="Top"><ComboBox x:Name="Subs" MinWidth="112"/></Flyout></Button.Flyout>
-       </Button>
-       <Button x:Name="VolumeButton" Style="{StaticResource Link}" AutomationProperties.Name="音量" ToolTipService.ToolTip="音量">
-        <SymbolIcon Symbol="Volume"/>
-        <Button.Flyout><Flyout Placement="Top"><Slider x:Name="Volume" Width="160" Minimum="0" Maximum="100" AutomationProperties.Name="音量"/></Flyout></Button.Flyout>
-       </Button>
-       <Button Click="Retry" Style="{StaticResource Link}" AutomationProperties.Name="重试" ToolTipService.ToolTip="重试"><SymbolIcon Symbol="Refresh"/></Button>
-      </StackPanel>
-     </ScrollViewer>
-    </StackPanel>
-   </Grid>
-   <Grid x:Name="DetailRegion" Grid.Row="1">
-     <Pivot x:Name="DetailPivot" Visibility="Collapsed" SelectionChanged="DetailTab">
-     <PivotItem x:Name="VideoTab" Header="视频" Margin="0"/>
-     <PivotItem Header="评论" Margin="0"><local:ChannelView x:Name="CommentFeed"/></PivotItem>
-     <PivotItem Header="相关推荐" Margin="0"><local:ChannelView x:Name="RelatedFeed"/></PivotItem>
-    </Pivot>
-    <Grid x:Name="PlainDetail">
-    <Grid x:Name="Shelf" Margin="12,0">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <TextBlock x:Name="Heading" FontSize="23" FontWeight="SemiLight" Margin="2,7" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap"/>
-    <ScrollViewer Grid.Row="1" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-     <StackPanel Orientation="Horizontal" x:Name="Actions"/>
-    </ScrollViewer>
-    <Grid Grid.Row="2" x:Name="Composer" Visibility="Collapsed" Margin="0,3">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-     <TextBox PlaceholderText="发送直播弹幕" MaxLength="30" x:Name="Draft" MinHeight="40"/>
-     <Button Grid.Column="1" Content="发送" Click="Send" Margin="6,0,0,0" VerticalAlignment="Stretch"/>
-    </Grid>
-    <ListView Grid.Row="3" x:Name="Items" ItemTemplate="{StaticResource RowCard}" IsItemClickEnabled="True" SelectionMode="None" ItemClick="OpenItem">
-     <ListView.Header>
-      <Grid x:Name="Profile" Visibility="Collapsed" Margin="0,0,0,14">
-       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-       <Grid Margin="0,10,0,14">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <Grid Width="80" Height="80" Margin="0,0,18,0">
-         <Ellipse Fill="{ThemeResource SystemControlBackgroundAccentBrush}" Opacity=".15"/>
-         <FontIcon Glyph="&#xE77B;" FontSize="32" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
-         <Ellipse><Ellipse.Fill><ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse>
-        </Grid>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-         <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-         <TextBlock Text="{Binding Badge}" Opacity=".64" FontSize="14" Margin="0,5,0,0" TextWrapping="Wrap"/>
-        </StackPanel>
-       </Grid>
-       <TextBlock Grid.Row="1" Text="{Binding Detail}" TextWrapping="Wrap" Opacity=".8" MaxLines="5" TextTrimming="CharacterEllipsis"/>
-       <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,22,0,0">
-        <FontIcon Glyph="&#xE714;" FontSize="17" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
-        <TextBlock Text="视频投稿" FontSize="19" Margin="9,0,0,0"/>
+    <Grid Grid.Row="1" x:Name="Body" Visibility="Collapsed">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
+     <Grid x:Name="Stage" Visibility="Collapsed" Background="Black" RequestedTheme="Dark">
+      <Grid.RenderTransform><TranslateTransform x:Name="StageSlide"/></Grid.RenderTransform>
+      <MediaElement x:Name="Player" AutoPlay="True" Stretch="Uniform"/>
+      <draw:CanvasControl x:Name="Overlay" IsHitTestVisible="False"/>
+      <TextBlock x:Name="Caption" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,12,12,18" FontSize="18" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" IsHitTestVisible="False"/>
+      <Grid x:Name="Touch" Background="Transparent" ManipulationMode="TranslateX,TranslateY"/>
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40,0">
+       <ProgressRing x:Name="Waiting" Width="36" Height="36" Foreground="White" IsHitTestVisible="False"/>
+       <StackPanel x:Name="StageNote" Visibility="Collapsed" Margin="0,8,0,0">
+        <TextBlock x:Name="StageText" FontSize="13" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" MaxLines="4"/>
+        <Button x:Name="StageRetry" Content="重试" Click="Retry" HorizontalAlignment="Center" Margin="0,8,0,0"/>
        </StackPanel>
+      </StackPanel>
+      <Grid x:Name="StageBar">
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <Grid Padding="0,0,0,10">
+        <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#D8000000" Offset="0"/><GradientStop Color="#A0000000" Offset=".55"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Grid.Background>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Button x:Name="StageBack" Click="GoBack" Style="{StaticResource StageButton}" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button>
+        <TextBlock x:Name="StageTitle" Grid.Column="1" VerticalAlignment="Center" FontSize="16" TextTrimming="CharacterEllipsis" Margin="4,0"/>
+        <StackPanel x:Name="TopTools" Grid.Column="2" Orientation="Horizontal"/>
+        <Button Grid.Column="3" Click="ToggleDanmaku" Style="{StaticResource StageButton}" AutomationProperties.Name="弹幕开关" ToolTipService.ToolTip="弹幕开关"><FontIcon x:Name="DanmakuGlyph" Glyph="&#xE8F2;" FontSize="18"/></Button>
+        <Button Grid.Column="4" Click="ShowMore" Style="{StaticResource StageButton}" AutomationProperties.Name="播放设置" ToolTipService.ToolTip="播放设置"><FontIcon Glyph="&#xE712;" FontSize="18"/></Button>
+       </Grid>
+       <Button x:Name="CenterPlay" Grid.Row="0" Grid.RowSpan="3" Click="Toggle" HorizontalAlignment="Center" VerticalAlignment="Center" Width="60" Height="60" Padding="0" Background="Transparent" BorderThickness="0" AutomationProperties.Name="暂停">
+        <Grid Width="60" Height="60"><Ellipse Fill="#80000000"/><FontIcon x:Name="CenterGlyph" Glyph="&#xE769;" FontSize="24"/></Grid>
+       </Button>
+       <Grid Grid.Row="2" Padding="2,14,2,0">
+        <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00000000" Offset="0"/><GradientStop Color="#C0000000" Offset="1"/></LinearGradientBrush></Grid.Background>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="44"/></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Button x:Name="Play" Grid.Row="1" Click="Toggle" Style="{StaticResource StageButton}" AutomationProperties.Name="播放"><FontIcon x:Name="PlayGlyph" Glyph="&#xE769;" FontSize="18"/></Button>
+        <TextBlock x:Name="LiveLabel" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" FontSize="13" Margin="4,0" Visibility="Collapsed"/>
+        <Grid x:Name="Timeline" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Margin="4,0">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+         <TextBlock x:Name="Elapsed" Text="00:00" FontSize="12" VerticalAlignment="Center"/>
+         <Slider x:Name="Seek" Grid.Column="1" Margin="8,0" VerticalAlignment="Center" IsThumbToolTipEnabled="False" StepFrequency="1" AutomationProperties.Name="播放进度"/>
+         <TextBlock x:Name="Total" Grid.Column="2" Text="00:00" FontSize="12" VerticalAlignment="Center"/>
+        </Grid>
+        <StackPanel x:Name="WideTools" Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Visibility="Collapsed">
+         <Button Style="{StaticResource StageButton}" AutomationProperties.Name="发弹幕"><TextBlock Text="发弹幕" FontSize="14"/>
+          <Button.Flyout><Flyout x:Name="ShotFlyout" Placement="Top" Opened="VolumeOpened" Closed="VolumeClosed">
+           <Grid Width="300">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBox x:Name="ShotDraft" KeyDown="ShotKey" AutomationProperties.Name="弹幕内容"/>
+            <Button Grid.Column="1" Content="发送" Click="SendShot" Margin="6,0,0,0" VerticalAlignment="Stretch"/>
+           </Grid>
+          </Flyout></Button.Flyout>
+         </Button>
+         <Button x:Name="LoopButton" Click="ToggleLoop" Style="{StaticResource StageButton}" AutomationProperties.Name="循环播放" ToolTipService.ToolTip="循环播放"><FontIcon Glyph="&#xE8EE;" FontSize="18"/></Button>
+         <Button x:Name="SubsButton" Click="ShowSubtitles" Style="{StaticResource StageButton}" AutomationProperties.Name="字幕"><TextBlock x:Name="SubsText" Text="字幕" FontSize="14"/></Button>
+         <Button x:Name="SpeedButton" Click="ShowSpeed" Style="{StaticResource StageButton}" AutomationProperties.Name="倍速"><TextBlock x:Name="SpeedText" Text="倍速" FontSize="14"/></Button>
+         <Button x:Name="QualityButton" Click="ShowQuality" Style="{StaticResource StageButton}" AutomationProperties.Name="清晰度"><TextBlock x:Name="QualityText" Text="720P" FontSize="14"/></Button>
+         <Button x:Name="VolumeButton" Style="{StaticResource StageButton}" AutomationProperties.Name="音量" ToolTipService.ToolTip="音量">
+          <FontIcon Glyph="&#xE767;" FontSize="18"/>
+          <Button.Flyout><Flyout Placement="Top" Opened="VolumeOpened" Closed="VolumeClosed"><Slider x:Name="Volume" Width="160" Minimum="0" Maximum="100" AutomationProperties.Name="音量"/></Flyout></Button.Flyout>
+         </Button>
+        </StackPanel>
+        <Button x:Name="Expand" Grid.Row="1" Grid.Column="3" Click="Full" Style="{StaticResource StageButton}" AutomationProperties.Name="全屏" ToolTipService.ToolTip="全屏"><FontIcon x:Name="ScreenGlyph" Glyph="&#xE740;" FontSize="17"/></Button>
+       </Grid>
       </Grid>
-     </ListView.Header>
-     <ListView.ItemContainerStyle>
-      <Style TargetType="ListViewItem">
-       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-       <Setter Property="Padding" Value="0"/>
-       <Setter Property="Margin" Value="0,5"/>
-      </Style>
-     </ListView.ItemContainerStyle>
-      <ListView.Footer><Button x:Name="More" Content="加载更多" Click="Next" HorizontalAlignment="Stretch" Margin="0,10" Visibility="Collapsed"/></ListView.Footer>
-    </ListView>
-   </Grid>
+      <Border x:Name="GestureHint" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#C0000000" Padding="18,10" IsHitTestVisible="False">
+       <TextBlock x:Name="GestureText" FontSize="18" Foreground="White"/>
+      </Border>
+     </Grid>
+     <Grid x:Name="DetailRegion" Grid.Row="1">
+      <Pivot x:Name="DetailPivot" Visibility="Collapsed" SelectionChanged="DetailTab">
+       <Pivot.LeftHeader>
+        <Button x:Name="PagerBack" Width="44" Height="42" MinHeight="0" Padding="0" Click="GoBack" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button>
+       </Pivot.LeftHeader>
+       <Pivot.RightHeader>
+        <Button x:Name="PagerPlay" Width="48" Height="42" MinHeight="0" Padding="0" Click="Toggle" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="暂停"><FontIcon x:Name="PagerGlyph" Glyph="&#xE769;" FontSize="17"/></Button>
+       </Pivot.RightHeader>
+       <PivotItem x:Name="VideoTab" Header="简介" Margin="0"/>
+       <PivotItem x:Name="CommentTab" Header="评论" Margin="0"><local:ChannelView x:Name="CommentFeed"/></PivotItem>
+       <PivotItem Header="推荐" Margin="0"><local:ChannelView x:Name="RelatedFeed"/></PivotItem>
+      </Pivot>
+      <Grid x:Name="PlainDetail">
+       <Grid x:Name="Shelf" Margin="12,0">
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ListView x:Name="Items" ItemTemplateSelector="{StaticResource EntryTemplates}" IsItemClickEnabled="True" SelectionMode="None" ItemClick="OpenItem">
+         <ListView.Header>
+          <StackPanel>
+           <TextBlock x:Name="Heading" FontSize="18" Margin="2,8,2,2" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+           <TextBlock x:Name="Facts" FontSize="12" Opacity=".6" Margin="2,2,2,4" TextWrapping="Wrap"/>
+           <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+            <StackPanel Orientation="Horizontal" x:Name="Actions"/>
+           </ScrollViewer>
+           <Grid x:Name="Profile" Visibility="Collapsed" Margin="0,0,0,14">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid Margin="0,10,0,14">
+             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+             <Grid Width="72" Height="72" Margin="0,0,16,0">
+              <Ellipse Fill="{ThemeResource SystemControlBackgroundAccentBrush}" Opacity=".15"/>
+              <FontIcon Glyph="&#xE77B;" FontSize="30" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
+              <Ellipse><Ellipse.Fill><ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse>
+             </Grid>
+             <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Title}" FontSize="22" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="{Binding Badge}" Opacity=".64" FontSize="13" Margin="0,5,0,0" TextWrapping="Wrap"/>
+             </StackPanel>
+            </Grid>
+            <TextBlock Grid.Row="1" Text="{Binding Detail}" TextWrapping="Wrap" Opacity=".8" MaxLines="5" TextTrimming="CharacterEllipsis"/>
+           </Grid>
+           <StackPanel x:Name="EmptyNote" Visibility="Collapsed" Margin="12,72,12,0">
+            <TextBlock x:Name="ListNote" TextAlignment="Center" TextWrapping="Wrap" Opacity=".7"/>
+            <Button x:Name="ListRetry" Content="重新加载" Click="Next" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+           </StackPanel>
+          </StackPanel>
+         </ListView.Header>
+         <ListView.ItemContainerStyle>
+          <Style TargetType="ListViewItem">
+           <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+           <Setter Property="Padding" Value="0"/>
+           <Setter Property="Margin" Value="0,5"/>
+          </Style>
+         </ListView.ItemContainerStyle>
+         <ListView.Footer>
+          <StackPanel>
+           <Button x:Name="More" Content="加载更多" Click="Next" HorizontalAlignment="Stretch" Margin="0,10" Visibility="Collapsed"/>
+          </StackPanel>
+         </ListView.Footer>
+        </ListView>
+        <Grid Grid.Row="1" x:Name="Composer" Visibility="Collapsed" Margin="0,6">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+         <TextBox PlaceholderText="发送直播弹幕" MaxLength="30" x:Name="Draft" MinHeight="36" KeyDown="DraftKey" AutomationProperties.Name="弹幕内容"/>
+         <Button Grid.Column="1" x:Name="SendButton" Content="发送" Click="Send" Margin="6,0,0,0" VerticalAlignment="Stretch"/>
+        </Grid>
+       </Grid>
+      </Grid>
+     </Grid>
     </Grid>
-   </Grid>
-  </Grid>
-  <StackPanel Grid.Row="2" x:Name="Notice">
-   <ProgressBar Height="3" x:Name="Busy" Foreground="{ThemeResource SystemControlBackgroundAccentBrush}"/>
-   <TextBlock x:Name="Status" Margin="18,4,18,7" Opacity=".84" TextWrapping="Wrap" MaxLines="3"/>
-  </StackPanel>
+    <ProgressBar Grid.Row="1" Height="3" VerticalAlignment="Top" x:Name="Busy" Visibility="Collapsed" IsHitTestVisible="False" Foreground="{ThemeResource SystemControlBackgroundAccentBrush}"/>
    </Grid>
   </SplitView>
   <Grid x:Name="Prefs" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" Visibility="Collapsed">
@@ -228,11 +268,11 @@
      </StackPanel>
      <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <ComboBox x:Name="HomeChoice" Header="启动首页" HorizontalAlignment="Stretch" DisplayMemberPath="Title" Margin="0,0,8,0"/>
+      <ComboBox x:Name="HomeChoice" Header="启动首页" HorizontalAlignment="Stretch" DisplayMemberPath="Label" Margin="0,0,8,0"/>
       <ComboBox x:Name="Theme" Grid.Column="1" Header="主题" HorizontalAlignment="Stretch"><x:String>跟随系统</x:String><x:String>浅色</x:String><x:String>深色</x:String></ComboBox>
      </Grid>
      <TextBlock Margin="0,7,0,0" Opacity=".65" FontSize="13" TextWrapping="Wrap" Text="启动应用或点按首页图标时打开所选页面。"/>
-     <CheckBox x:Name="HomeRefresh" Content="首页显示刷新按钮" Margin="0,6,0,0" Checked="RefreshPreference" Unchecked="RefreshPreference"/>
+     <CheckBox x:Name="HomeRefresh" Content="首页显示刷新按钮（下拉也可刷新）" Margin="0,6,0,0" Checked="RefreshPreference" Unchecked="RefreshPreference"/>
      <CheckBox x:Name="GesturePreference" Content="启用视频手势（双击播放 / 暂停）" Margin="0,0,0,4" Checked="GesturePreferenceChanged" Unchecked="GesturePreferenceChanged"/>
      <StackPanel Orientation="Horizontal" Margin="0,22,0,12">
       <FontIcon Glyph="&#xE80A;" FontSize="18" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
@@ -251,9 +291,25 @@
      <Slider Header="速度（像素 / 秒）" x:Name="Velocity" Minimum="45" Maximum="260"/>
      <Slider Header="密度（最多行数）" x:Name="Density" Minimum="1" Maximum="16"/>
      <TextBox x:Name="Filter" Header="屏蔽词" PlaceholderText="多个词用逗号分隔"/>
-     <TextBlock Text="bilibili re:uwp 1.3.0.0  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
+     <TextBlock Text="bilibili re:uwp 1.4.0.0  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
     </StackPanel>
    </ScrollViewer>
   </Grid>
+  <Grid x:Name="Viewer" Visibility="Collapsed" Background="#F2000000" RequestedTheme="Dark">
+   <FlipView x:Name="Photos" Background="Transparent" SelectionChanged="PhotoChanged">
+    <FlipView.ItemTemplate>
+     <DataTemplate>
+      <ScrollViewer ZoomMode="Enabled" MinZoomFactor="1" MaxZoomFactor="6" HorizontalScrollMode="Auto" VerticalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" DoubleTapped="PhotoZoom">
+       <Grid Width="{Binding Width}" Height="{Binding Height}"><Image Source="{Binding Source}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
+      </ScrollViewer>
+     </DataTemplate>
+    </FlipView.ItemTemplate>
+   </FlipView>
+   <Button Click="GoBack" HorizontalAlignment="Left" VerticalAlignment="Top" Style="{StaticResource StageButton}" AutomationProperties.Name="关闭图片"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button>
+   <TextBlock x:Name="PhotoCount" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12" FontSize="15" IsHitTestVisible="False"/>
+  </Grid>
+  <Border x:Name="Bubble" Visibility="Collapsed" IsHitTestVisible="False" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="24,0,24,64" Padding="16,10" MaxWidth="460" Background="#E6202428">
+   <TextBlock x:Name="BubbleText" Foreground="White" FontSize="14" TextWrapping="Wrap" TextAlignment="Center" MaxLines="4"/>
+  </Border>
  </Grid>
 </Page>

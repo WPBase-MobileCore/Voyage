@@ -1,105 +1,70 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
-using Windows.Data.Xml.Dom;
+using System.Threading.Tasks;
+using Voyage.Background;
+using Windows.ApplicationModel;
+using Windows.ApplicationModel.Background;
 using Windows.UI.Notifications;
 
 namespace Voyage
 {
     public sealed partial class MainPage
     {
-        // Persisted indices. Never use the visible page as the source: requests can finish after navigation.
-        static readonly string[] TileChannels={"","推荐","直播","动态","热门","排行"};
-        readonly Dictionary<string,string[][]> summaries=new Dictionary<string,string[][]>();
+        const string TileTaskName="tile";
+        const uint TileMinutes=30;
         void InitTiles()
         {
-            var saved=(int)Setting("tileTheme",4);
-            TileTheme.SelectedIndex=saved>=0 && saved<TileChannels.Length?saved:0;
-            TileTheme.SelectionChanged+=(s,e)=>{
+            var saved=(int)Setting("tileTheme",TileFeed.Default);
+            TileTheme.SelectedIndex=saved>=0 && saved<TileFeed.Names.Length?saved:0;
+            TileTheme.SelectionChanged+=async(s,e)=>{
                 int index=TileTheme.SelectedIndex;
                 if(index<0)return;
                 settings["tileTheme"]=(double)index;
-                UpdateTile(true);
+                await Guard(RefreshTile);
             };
-            UpdateTile(false);
+            _=Guard(RefreshTile);
         }
-        void ResetAccountTiles()
+        async Task RefreshTile()
         {
-            summaries.Clear();
-            UpdateTile(true);
+            string schedule=await ScheduleTile();
+            var client=api;
+            TileStatus.Text="正在更新磁贴…";
+            await TileFeed.Refresh(TileTheme.SelectedIndex,client.Account==""?"":client.Session,settings["device"] as string,false);
+            tileSchedule=schedule;
+            ShowTileState();
         }
-        internal void PublishTile(string channel,Entry[] rows)
+        string tileSchedule="";
+        void ShowTileState()
         {
-            if(!TileChannels.Contains(channel))return;
-            // Keep only short text, never the navigation closures or image objects.
-            summaries[channel]=rows.Where(x=>!string.IsNullOrWhiteSpace(x.Title)).Take(3)
-                .Select(x=>new[]{TrimTile(x.Title),TrimTile(x.Detail)}).ToArray();
-            if(TileTheme.SelectedIndex>=0 && channel==TileChannels[TileTheme.SelectedIndex])UpdateTile(true);
+            var state=settings["tileState"] as string??"";
+            if(TileTheme.SelectedIndex>0 && TileUpdateManager.CreateTileUpdaterForApplication().Setting!=NotificationSetting.Enabled)
+                state="系统关闭了本应用的磁贴通知，请先在系统设置中开启。";
+            TileStatus.Text=(state+" "+tileSchedule).Trim();
         }
-        static string TrimTile(string value)
+        // Returns what to tell the user about background updates.
+        async Task<string> ScheduleTile()
         {
-            var text=(value??"").Replace('\n',' ').Replace('\r',' ').Trim();
-            if(text.Length<=90)return text;
-            return text.Substring(0,char.IsHighSurrogate(text[89])?89:90)+"…";
-        }
-        void UpdateTile(bool clear)
-        {
-            int index=TileTheme.SelectedIndex;
-            if(index<0)return;
-            string channel=TileChannels[index];
+            var version=Package.Current.Id.Version;
+            string stamp=version.Major+"."+version.Minor+"."+version.Build+"."+version.Revision;
+            var existing=BackgroundTaskRegistration.AllTasks.Values.Where(t=>t.Name==TileTaskName).ToArray();
+            bool wanted=TileTheme.SelectedIndex>0;
+            if(wanted && existing.Length==1 && settings["tileTask"] as string==stamp)return "每 "+TileMinutes+" 分钟在后台更新一次。";
+            foreach(var task in existing)task.Unregister(true);
+            settings.Remove("tileTask");
+            if(!wanted)return "";
             try
             {
-                var updater=TileUpdateManager.CreateTileUpdaterForApplication();
-                if(clear || index==0 || (index==3 && api.Account==""))updater.Clear();
-                if(index==0){TileStatus.Text="已关闭，使用静态图标。";return;}
-                if(index==3 && api.Account==""){TileStatus.Text="请先登录，再打开动态页。";return;}
-                string[][] rows;
-                if(!summaries.TryGetValue(channel,out rows) || rows.Length==0)
-                {
-                    TileStatus.Text="打开或刷新「"+channel+"」后更新。请将本应用固定到开始屏幕。";
-                    return;
-                }
-                if(updater.Setting!=NotificationSetting.Enabled)
-                {
-                    TileStatus.Text="系统未启用此应用的磁贴通知。";return;
-                }
-                var xml=new XmlDocument();
-                xml.LoadXml("<tile><visual branding='none'/></tile>");
-                var visual=xml.SelectSingleNode("/tile/visual");
-                foreach(var size in new[]{"TileMedium","TileWide","TileLarge"})
-                {
-                    var binding=xml.CreateElement("binding");
-                    binding.SetAttribute("template",size);
-                    visual.AppendChild(binding);
-                    TileLine(xml,binding,TileTheme.SelectedItem.ToString(),"captionSubtle",1);
-                    TileLine(xml,binding,rows[0][0],"body",size=="TileMedium"?3:2);
-                    if(size!="TileMedium")
-                    {
-                        TileLine(xml,binding,rows[0][1],"captionSubtle",1);
-                        if(size=="TileLarge")
-                            foreach(var next in rows.Skip(1))
-                            {
-                                TileLine(xml,binding,next[0],"body",2);
-                                TileLine(xml,binding,next[1],"captionSubtle",1);
-                            }
-                    }
-                }
-                updater.Update(new TileNotification(xml){
-                    ExpirationTime=DateTimeOffset.Now.AddHours(index==2?1:6)
-                });
-                TileStatus.Text="已提交更新 · "+DateTime.Now.ToString("HH:mm")+"，刷新「"+channel+"」可更新内容。";
+                // Access granted to an earlier version does not carry over to an updated package on phones.
+                BackgroundExecutionManager.RemoveAccess();
+                await BackgroundExecutionManager.RequestAccessAsync();
+                var builder=new BackgroundTaskBuilder{Name=TileTaskName,TaskEntryPoint="Voyage.Background.TileTask"};
+                builder.SetTrigger(new TimeTrigger(TileMinutes,false));
+                builder.AddCondition(new SystemCondition(SystemConditionType.InternetAvailable));
+                builder.Register();
+                settings["tileTask"]=stamp;
+                return "每 "+TileMinutes+" 分钟在后台更新一次。";
             }
-            catch(Exception ex){TileStatus.Text="磁贴更新失败："+ex.Message;}
-        }
-        static void TileLine(XmlDocument xml,XmlElement parent,string text,string style,int lines)
-        {
-            if(string.IsNullOrEmpty(text))return;
-            var node=xml.CreateElement("text");
-            node.SetAttribute("hint-style",style);
-            node.SetAttribute("hint-wrap","true");
-            node.SetAttribute("hint-maxLines",lines.ToString());
-            node.AppendChild(xml.CreateTextNode(text));
-            parent.AppendChild(node);
+            catch(Exception){return "系统不允许后台运行，只在打开应用时更新。";}
         }
     }
 }

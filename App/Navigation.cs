@@ -17,29 +17,47 @@ namespace Voyage
         }
         public string Title {get;}
         public string Icon {get;}
+        internal readonly Section[] Sections;
+        internal Destination(string title,string icon,params Section[] sections)
+        {
+            Title=title;Icon=icon;Sections=sections;
+        }
+        internal bool Holds(string section)=>Sections.Any(s=>s.Id==section);
+        internal Page Create(MainPage shell,string section)=>
+            Sections.Length==1?Sections[0].Create(shell):new HubPage(shell,Sections,section);
+    }
+
+    public sealed class Section
+    {
         internal readonly string Id;
         internal readonly Func<MainPage,Page> Create;
-        internal Destination(string id,string title,string icon,Func<MainPage,Page> create)
-        {
-            Id=id;Title=title;Icon=icon;Create=create;
-        }
+        public string Title {get;}
+        public string Label {get;}
+        internal Section(string id,string title,Func<MainPage,Page> create,string label=null){Id=id;Title=title;Create=create;Label=label??title;}
     }
 
     public sealed partial class MainPage
     {
+        // Section ids are stored as the chosen start page, so they must stay stable.
         readonly Destination[] Routes={
-            new Destination("popular","热门","\uE7C1",s=>new PopularPage(s)),
-            new Destination("recommendations","推荐","\uE8F1",s=>new RecommendationsPage(s)),
-            new Destination("ranking","排行","\uE9D2",s=>new RankingPage(s)),
-            new Destination("live","直播","\uE714",s=>new LivePage(s)),
-            new Destination("activity","动态","\uE8F2",s=>new ActivityPage(s)),
-            new Destination("search","搜索","\uE721",s=>new SearchPage(s)),
-            new Destination("history","历史","\uE81C",s=>new HistoryPage(s)),
-            new Destination("later","稍后再看","\uE823",s=>new WatchLaterPage(s)),
-            new Destination("favorites","收藏夹","\uE734",s=>new FavoritesPage(s))
+            new Destination("首页","\uE80F",
+                new Section("recommendations","推荐",s=>new RecommendationsPage(s)),
+                new Section("popular","热门",s=>new PopularPage(s)),
+                new Section("ranking","排行",s=>new RankingPage(s))),
+            new Destination("直播","\uE714",
+                new Section("liveFollowing","关注",s=>new LiveFollowingPage(s),"关注的直播"),
+                new Section("live","推荐",s=>new LivePage(s),"推荐直播")),
+            new Destination("动态","\uE8F2",new Section("activity","动态",s=>new ActivityPage(s))),
+            new Destination("历史与收藏","\uE734",
+                new Section("history","历史",s=>new HistoryPage(s)),
+                new Section("later","稍后再看",s=>new WatchLaterPage(s)),
+                new Section("favorites","收藏夹",s=>new FavoritesPage(s))),
+            new Destination("搜索","\uE721",new Section("search","搜索",s=>new SearchPage(s)))
         };
+        Destination SearchRoute=>Routes[Routes.Length-1];
         Destination current;
-        Destination Home=>Routes.FirstOrDefault(r=>r.Id==settings["homePage"] as string)??Routes[0];
+        string HomeSection=>settings["homePage"] as string??"recommendations";
+        Destination Home=>Routes.FirstOrDefault(r=>r.Holds(HomeSection))??Routes[0];
         int navigation;
         bool? expanded;
         bool homeRefresh=true;
@@ -49,15 +67,15 @@ namespace Voyage
             homeRefresh=Setting("homeRefresh",1)!=0;
             HomeRefresh.IsChecked=homeRefresh;
             GesturePreference.IsChecked=Setting("videoGesture",1)!=0;
-            Menu.ItemsSource=Routes;
+            Menu.ItemsSource=Routes.Where(r=>r!=SearchRoute).ToArray();
             InitTiles();
-            HomeChoice.ItemsSource=Routes;
-            HomeChoice.SelectedItem=Home;
+            var choices=Routes.SelectMany(r=>r.Sections).ToArray();
+            HomeChoice.ItemsSource=choices;
+            HomeChoice.SelectedItem=choices.FirstOrDefault(c=>c.Id==HomeSection)??choices[0];
             HomeChoice.SelectionChanged+=(s,e)=>{
-                var selected=HomeChoice.SelectedItem as Destination;
+                var selected=HomeChoice.SelectedItem as Section;
                 if(selected==null)return;
                 settings["homePage"]=selected.Id;
-                (ChannelHost.Content as IChannel)?.SetHomeRefresh(current!=Home || homeRefresh);
                 ShowSection();
             };
         }
@@ -87,30 +105,44 @@ namespace Voyage
             bool details=view!=null;
             ChannelHost.Visibility=details?Off:On;
             Body.Visibility=details?On:Off;
-            Notice.Visibility=details && !full?On:Off;
-            PageTitle.Text=details?"视频详情":current?.Title??"bilibili re:uwp";
+            if(!details)PageTitle.Text=current?.Title??"bilibili re:uwp";
             Back.Visibility=details?On:Off;
             HomeButton.Visibility=details || current!=Home?On:Off;
-            FindButton.Visibility=!details && current?.Id=="search"?Off:On;
+            FindButton.Visibility=!details && current==SearchRoute?Off:On;
+            ArrangeBar();
             Layout();
         }
-        async Task Navigate(Destination destination,bool force=false)
+        internal void ArrangeBar()
+        {
+            if(RefreshButton==null)return;
+            var feed=view==null?(ChannelHost.Content as IChannel)?.View:null;
+            RefreshButton.Visibility=feed!=null && (current!=Home || homeRefresh)?On:Off;
+            ViewButton.Visibility=feed!=null && feed.AllowTiles?On:Off;
+        }
+        async void RefreshChannel(object sender,RoutedEventArgs e)
+        {
+            var feed=(ChannelHost.Content as IChannel)?.View;
+            if(feed!=null)await feed.Refresh();
+        }
+        void ToggleView(object sender,RoutedEventArgs e)=>(ChannelHost.Content as IChannel)?.View?.ToggleViewMode();
+        async Task Navigate(Destination destination,bool force=false,string section=null)
         {
             if(DrawerOpen)Shell.IsPaneOpen=false;
+            if(section==null && destination.Holds("live") && api.Account=="")section="live";
+            if(section!=null && current==destination)(ChannelHost.Content as HubPage)?.Select(section);
             if(!force && current==destination && view==null)return;
             int ticket=++navigation;
             page.Cancel();
             if(Stage.Visibility==On)await StopMedia();
             if(ticket!=navigation)return;
             ResetTabs();history.Clear();view=null;
-            Items.ItemsSource=null;Actions.Children.Clear();Status.Text="";Busy.IsIndeterminate=false;
+            Items.ItemsSource=null;Actions.Children.Clear();ShowBusy(false);
             if(force || current!=destination)
             {
                 (ChannelHost.Content as IChannel)?.Stop();
-                ChannelHost.Content=destination.Create(this);
+                ChannelHost.Content=destination.Create(this,section);
                 current=destination;
             }
-            (ChannelHost.Content as IChannel)?.SetHomeRefresh(current!=Home || homeRefresh);
             foreach(var route in Routes)route.Mark(route==current);
             ShowSection();
         }
@@ -119,22 +151,24 @@ namespace Voyage
             if(HomeRefresh==null)return;
             homeRefresh=HomeRefresh.IsChecked==true;
             settings["homeRefresh"]=homeRefresh?1d:0d;
-            (ChannelHost.Content as IChannel)?.SetHomeRefresh(current!=Home || homeRefresh);
+            ArrangeBar();
         }
         void GesturePreferenceChanged(object sender,RoutedEventArgs e)
         {
             if(GesturePreference!=null)settings["videoGesture"]=GesturePreference.IsChecked==true?1d:0d;
         }
         async void PickPage(object sender,ItemClickEventArgs e)=>await Guard(()=>Navigate((Destination)e.ClickedItem));
-        async void GoHome(object sender,RoutedEventArgs e)=>await Guard(()=>Navigate(Home));
-        async void Find(object sender,RoutedEventArgs e)=>await Guard(()=>Navigate(Routes.First(r=>r.Id=="search")));
+        async void GoHome(object sender,RoutedEventArgs e)=>await Guard(()=>Navigate(Home,false,HomeSection));
+        async void Find(object sender,RoutedEventArgs e)=>await Guard(()=>Navigate(SearchRoute));
         async void GoBack(object sender,RoutedEventArgs e)
         {
+            if(Viewer.Visibility==On){ClosePhotos();return;}
             if(Prefs.Visibility==On){CloseSettings();return;}
             if(full){Full(null,null);return;}
             if(DrawerOpen){Shell.IsPaneOpen=false;return;}
             await Guard(async()=>{
-                if(view==null){await Navigate(Home);return;}
+                if(view!=null && CommentFeed.ShowingReplies && DetailPivot.SelectedIndex==1 && view.VideoId!=0){CommentFeed.CloseReplies(null,null);return;}
+                if(view==null){await Navigate(Home,false,HomeSection);return;}
                 if(history.Count==0){await Navigate(current);return;}
                 int ticket=++navigation;
                 page.Cancel();await StopMedia();
