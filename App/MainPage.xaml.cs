@@ -243,7 +243,7 @@ namespace Voyage
                         {
                             var count=(long?)r["rcount"]??0;var mid=(long)r["mid"];var rid=(long)r["rpid"];
                             rows.Add(Make(Field(r,"content.message"),Field(r,"member.uname")+"  ·  "+r["like"]+" 赞"+(count>0?"  ·  "+count+" 条回复":""),
-                                ()=>count>0?Replies(pivotAid,rid):User(mid),"","",30));
+                                ()=>count>0?OpenReplies(pivotAid,rid):User(mid),"","",30));
                         }
                         return rows.ToArray();
                     });
@@ -257,6 +257,23 @@ namespace Voyage
                 }
             }
             catch(Exception ex){Status.Text=ex.Message;}
+        }
+        Task OpenReplies(long video,long root)
+        {
+            return CommentFeed.ShowReplies("楼中楼 · 播放不中断",async(n,ct)=>{
+                var result=await api.Comments(video,root,n,ct);ct.ThrowIfCancellationRequested();
+                var replies=result["replies"];
+                if(replies==null)throw new Fault(Failure.Contract,"缺少楼中楼字段");
+                if(replies.Type==JTokenType.Null)return new Entry[0];
+                var rows=new List<Entry>();
+                foreach(var reply in replies)
+                {
+                    long mid=(long?)reply["mid"]??0;
+                    rows.Add(Make(Field(reply,"content.message"),Field(reply,"member.uname")+"  ·  "+reply["like"]+" 赞",
+                        ()=>User(mid),"","",30));
+                }
+                return rows.ToArray();
+            });
         }
         async Task Load()
         {

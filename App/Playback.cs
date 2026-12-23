@@ -9,6 +9,7 @@ using Windows.UI.Xaml.Input;
 using Windows.UI.ViewManagement;
 using Windows.Foundation.Metadata;
 using Windows.Media.Core;
+using Windows.System.Display;
 using Newtonsoft.Json.Linq;
 
 namespace Voyage
@@ -21,6 +22,8 @@ namespace Voyage
         IDisposable source;
         long aid,cid,ep,room;
         bool full,drag,initializing,opening;
+        bool looping,screenLocked;
+        readonly DisplayRequest displayRequest=new DisplayRequest();
         int generation;
         bool recovering;
         bool live=>room!=0;
@@ -61,6 +64,8 @@ namespace Voyage
             Volume.Value=Setting("volume",62);Player.Volume=Volume.Value/100;
             Volume.ValueChanged+=(s,e)=>{Player.Volume=Volume.Value/100;settings["volume"]=Volume.Value;};
             Quality.SelectionChanged+=async(s,e)=>{if(!initializing && Quality.SelectedIndex>=0)await Guard(Restart);};
+            looping=Setting("loopPlayback",0)!=0;
+            LoopButton.Content=looping?"循环：开":"循环：关";
             Seek.AddHandler(PointerPressedEvent,new PointerEventHandler((s,e)=>drag=true),true);
             Seek.AddHandler(PointerReleasedEvent,new PointerEventHandler((s,e)=>{
                 drag=false;if(Player.CanSeek)Player.Position=TimeSpan.FromSeconds(Seek.Value);
@@ -80,6 +85,7 @@ namespace Voyage
             };
             Player.MediaEnded+=async(s,e)=>{
                 if(live)await Guard(()=>Recover("直播流结束"));
+                else if(looping)await Guard(Restart);
                 else {settings.Remove(positionKey);clock.Stop();PlayGlyph.Symbol=Symbol.Refresh;}
             };
             clock.Tick+=Tick;
@@ -131,9 +137,25 @@ namespace Voyage
             if(full)window.TryEnterFullScreenMode();else if(window.IsFullScreenMode)window.ExitFullScreenMode();
             ScreenGlyph.Symbol=full?Symbol.BackToWindow:Symbol.FullScreen;Layout();
         }
+        void ToggleLoop(object sender,RoutedEventArgs e)
+        {
+            looping=!looping;settings["loopPlayback"]=looping?1.0:0.0;
+            LoopButton.Content=looping?"循环：开":"循环：关";
+        }
+        void ToggleScreenLock(object sender,RoutedEventArgs e)
+        {
+            try
+            {
+                if(screenLocked){displayRequest.RequestRelease();screenLocked=false;}
+                else{displayRequest.RequestActive();screenLocked=true;}
+                ScreenLockButton.Content=screenLocked?"常亮：开":"常亮：关";
+            }
+            catch(Exception ex){Status.Text="无法保持屏幕常亮："+ex.Message;}
+        }
         async void Retry(object sender,RoutedEventArgs e)=>await Guard(Restart);
         async Task StopMedia()
         {
+            if(screenLocked){try{displayRequest.RequestRelease();}catch{}screenLocked=false;ScreenLockButton.Content="常亮：关";}
             Remember();clock.Stop();generation++;recovering=false;media.Cancel();attempt?.Cancel();
             if(full)Full(null,null);
             Stage.Visibility=Off;Composer.Visibility=Off;

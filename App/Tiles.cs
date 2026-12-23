@@ -56,7 +56,7 @@ namespace Voyage
                 string[][] rows;
                 if(!summaries.TryGetValue(channel,out rows) || rows.Length==0)
                 {
-                    TileStatus.Text="打开或刷新「"+channel+"」后更新。请将漫游固定到开始屏幕。";
+                    TileStatus.Text="打开或刷新「"+channel+"」后更新。请将本应用固定到开始屏幕。";
                     return;
                 }
                 if(updater.Setting!=NotificationSetting.Enabled)

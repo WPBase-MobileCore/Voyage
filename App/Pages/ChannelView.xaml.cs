@@ -18,6 +18,7 @@ namespace Voyage
         bool allowTiles, tiled, busy, auth;
         int number;
         string description;
+        Func<int,CancellationToken,Task<Entry[]>> parentFetch;
         internal bool More;
         internal string Offset="";
         internal void SetRefreshVisible(bool visible)=>Refresh.Visibility=visible?On:Off;
@@ -37,9 +38,18 @@ namespace Voyage
         }
         internal Task Start(MainPage host,string label,bool pages,bool grid,Func<int,CancellationToken,Task<Entry[]>> load)
         {
-            shell=host;description=label;allowTiles=grid;fetch=load;
+            shell=host;description=label;allowTiles=grid;fetch=load;parentFetch=null;
+            ReturnLabel.Visibility=Off;RefreshGlyph.Visibility=On;
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(Refresh,"刷新");
             pageable=pages;
             Fit(ActualWidth-24);
+            return Read(true);
+        }
+        internal Task ShowReplies(string label,Func<int,CancellationToken,Task<Entry[]>> load)
+        {
+            parentFetch=fetch;description=label;allowTiles=false;fetch=load;pageable=false;
+            ReturnLabel.Visibility=On;RefreshGlyph.Visibility=Off;
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(Refresh,"返回评论");
             return Read(true);
         }
         bool pageable;
@@ -128,7 +138,16 @@ namespace Voyage
             if(auth)shell.Settings(sender,e);else await Read(true);
         }
         async void Next(object sender,RoutedEventArgs e)=>await Read(false);
-        async void Reload(object sender,RoutedEventArgs e)=>await Read(true);
+        async void Reload(object sender,RoutedEventArgs e)
+        {
+            if(parentFetch!=null)
+            {
+                fetch=parentFetch;parentFetch=null;description="视频评论";
+                ReturnLabel.Visibility=Off;RefreshGlyph.Visibility=On;
+                Windows.UI.Xaml.Automation.AutomationProperties.SetName(Refresh,"刷新");
+            }
+            await Read(true);
+        }
         async void Open(object sender,ItemClickEventArgs e)
         {
             var entry=(Entry)e.ClickedItem;

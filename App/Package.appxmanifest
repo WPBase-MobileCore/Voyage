@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest" IgnorableNamespaces="uap mp">
- <Identity Name="WPBase.Voyage" Publisher="CN=WPBase" Version="1.2.0.0" />
+ <Identity Name="WPBase.Voyage" Publisher="CN=WPBase" Version="1.2.0.1" />
  <mp:PhoneIdentity PhoneProductId="ca7a93c9-d22f-438a-873f-0384674ee985" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
- <Properties><DisplayName>漫游 · WPBase</DisplayName><PublisherDisplayName>WPBase</PublisherDisplayName><Logo>Assets\BilibiliStore.png</Logo></Properties>
+ <Properties><DisplayName>bilibili re:uwp</DisplayName><PublisherDisplayName>WPBase</PublisherDisplayName><Logo>Assets\BilibiliStore.png</Logo></Properties>
  <Dependencies><TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.10240.0" MaxVersionTested="10.0.19041.0" /></Dependencies>
  <Resources><Resource Language="zh-CN"/></Resources>
  <Applications>
   <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="Voyage.App">
-   <uap:VisualElements DisplayName="漫游 · WPBase" Description="WPBase 独立维护的哔哩哔哩第三方客户端" Square150x150Logo="Assets\BilibiliTile.png" Square44x44Logo="Assets\BilibiliIcon.png" BackgroundColor="#102635">
+   <uap:VisualElements DisplayName="bilibili re:uwp" Description="WPBase 独立维护的哔哩哔哩第三方客户端" Square150x150Logo="Assets\BilibiliTile.png" Square44x44Logo="Assets\BilibiliIcon.png" BackgroundColor="transparent">
     <uap:DefaultTile Wide310x150Logo="Assets\BilibiliWide.png" Square310x310Logo="Assets\BilibiliLarge.png" Square71x71Logo="Assets\BilibiliSmall.png"/>
     <uap:SplashScreen Image="Assets\BilibiliSplash.png" BackgroundColor="#102635"/>
    </uap:VisualElements>

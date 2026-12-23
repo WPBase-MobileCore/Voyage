@@ -26,8 +26,10 @@
        <FontIcon Glyph="&#xE700;" FontSize="20"/>
       </Button>
       <Image Width="28" Height="28" Source="Assets/BilibiliIcon.png"/>
-      <TextBlock Text="漫游" FontSize="19" Margin="9,0,0,0" VerticalAlignment="Center"/>
-      <TextBlock Text="WPBASE" CharacterSpacing="110" Opacity=".62" FontSize="10" Margin="8,4,0,0" VerticalAlignment="Center"/>
+      <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
+       <TextBlock Text="bilibili re:uwp" FontSize="16"/>
+       <TextBlock Text="WPBASE" CharacterSpacing="110" Opacity=".62" FontSize="10"/>
+      </StackPanel>
      </StackPanel>
      <ListView x:Name="Menu" Grid.Row="1" IsItemClickEnabled="True" ItemClick="PickPage" SelectionMode="None"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled" Margin="0,6">
@@ -106,6 +108,8 @@
        <Button Click="ToggleDanmaku" Style="{StaticResource Link}" AutomationProperties.Name="切换弹幕" ToolTipService.ToolTip="切换弹幕">
         <SymbolIcon x:Name="ChatGlyph" Symbol="Comment"/>
        </Button>
+       <Button x:Name="LoopButton" Click="ToggleLoop" Style="{StaticResource Link}" AutomationProperties.Name="循环播放" ToolTipService.ToolTip="循环播放" Content="循环：关"/>
+       <Button x:Name="ScreenLockButton" Click="ToggleScreenLock" Style="{StaticResource Link}" AutomationProperties.Name="保持屏幕常亮" ToolTipService.ToolTip="保持屏幕常亮" Content="常亮：关"/>
        <ComboBox x:Name="Quality" MinWidth="86" VerticalAlignment="Center" Margin="3,0"/>
        <ComboBox x:Name="Speed" MinWidth="75" VerticalAlignment="Center" Margin="3,0"/>
        <ComboBox x:Name="Subs" MinWidth="88" VerticalAlignment="Center" Margin="3,0"/>
@@ -236,7 +240,7 @@
      <Slider Header="速度（像素 / 秒）" x:Name="Velocity" Minimum="45" Maximum="260"/>
      <Slider Header="密度（最多行数）" x:Name="Density" Minimum="1" Maximum="16"/>
      <TextBox x:Name="Filter" Header="屏蔽词" PlaceholderText="多个词用逗号分隔"/>
-     <TextBlock Text="漫游 1.2  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
+     <TextBlock Text="bilibili re:uwp 1.2.0.1  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
     </StackPanel>
    </ScrollViewer>
   </Grid>
