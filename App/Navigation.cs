@@ -88,7 +88,7 @@ namespace Voyage
             ChannelHost.Visibility=details?Off:On;
             Body.Visibility=details?On:Off;
             Notice.Visibility=details && !full?On:Off;
-            PageTitle.Text=details?"漫游":current?.Title??"漫游";
+            PageTitle.Text=details?"视频详情":current?.Title??"bilibili re:uwp";
             Back.Visibility=details?On:Off;
             HomeButton.Visibility=details || current!=Home?On:Off;
             FindButton.Visibility=!details && current?.Id=="search"?Off:On;

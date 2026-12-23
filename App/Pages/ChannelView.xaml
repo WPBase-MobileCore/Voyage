@@ -7,8 +7,8 @@
   <Grid Grid.Row="1" Margin="6,0,2,6">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <TextBlock x:Name="Summary" Opacity=".68" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
-   <Button Grid.Column="1" x:Name="Refresh" Background="Transparent" Click="Reload" Width="42" Height="40" AutomationProperties.Name="刷新" ToolTipService.ToolTip="刷新">
-    <FontIcon Glyph="&#xE72C;" FontSize="16"/>
+   <Button Grid.Column="1" x:Name="Refresh" Background="Transparent" Click="Reload" Width="Auto" MinWidth="42" Height="40" AutomationProperties.Name="刷新" ToolTipService.ToolTip="刷新">
+    <StackPanel Orientation="Horizontal"><FontIcon x:Name="RefreshGlyph" Glyph="&#xE72C;" FontSize="16"/><TextBlock x:Name="ReturnLabel" Text="返回评论" Margin="7,0,4,0" VerticalAlignment="Center" Visibility="Collapsed"/></StackPanel>
    </Button>
   </Grid>
   <GridView Grid.Row="2" x:Name="Tiles" Visibility="Collapsed" IsItemClickEnabled="True" SelectionMode="None" ItemClick="Open" ItemTemplate="{StaticResource TileCard}">
