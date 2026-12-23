@@ -15,7 +15,7 @@ namespace Voyage
         const string Resource="WPBase.Voyage.Bili";
         PasswordVault vault=new PasswordVault();
         bool switching;
-        CancellationTokenSource login;
+        CancellationTokenSource login,identity;
         double Setting(string key,double fallback)=>settings.ContainsKey(key)?(double)settings[key]:fallback;
         void InitAccounts()
         {
@@ -54,16 +54,33 @@ namespace Voyage
             else {var c=vault.Retrieve(Resource,id);c.RetrievePassword();next=new Bili(c.Password);}
             page.Cancel();await StopMedia();
             api.Dispose();api=next;settings["active"]=api.Account;
-            UpdateList();CloseSettings();await Channel("热门");
+            ResetAccountTiles();
+            UpdateList();CloseSettings();await Navigate(current??Home,true);
         }
-        void Settings(object sender,RoutedEventArgs e)
+        internal async void Settings(object sender,RoutedEventArgs e)
         {
+            if(DrawerOpen)Shell.IsPaneOpen=false;
             Prefs.Visibility=On;
-            LoginState.Text=api.Account==""?"游客 · 登录后可访问个人内容":"当前 UID "+api.Account;
+            identity?.Cancel();identity=new CancellationTokenSource();
+            var ct=identity.Token;
+            MyPhoto.ImageSource=null;
+            RemoveButton.Visibility=api.Account==""?Off:On;
+            MyName.Text=api.Account==""?"游客":"我的主页";
+            LoginState.Text=api.Account==""?"登录后可访问个人内容":"UID "+api.Account+"  ·  个人主页";
+            if(api.Account=="")return;
+            try
+            {
+                var data=await api.Me(ct);
+                if(ct.IsCancellationRequested || Field(data,"mid")!=api.Account)return;
+                MyName.Text=Field(data,"uname","name");
+                MyPhoto.ImageSource=Make("","",null,Field(data,"face")).Cover;
+            }
+            catch(OperationCanceledException){}
+            catch(Exception){if(!ct.IsCancellationRequested)LoginState.Text="资料暂不可用 · 点按查看个人主页";}
         }
         void CloseSettings()
         {
-            login?.Cancel();QR.Source=null;QR.Visibility=Off;Prefs.Visibility=Off;
+            identity?.Cancel();login?.Cancel();QR.Source=null;QR.Visibility=Off;Prefs.Visibility=Off;
         }
         async void MyProfile(object sender,RoutedEventArgs e)
         {
@@ -79,7 +96,7 @@ namespace Voyage
         }
         async void Login(object sender,RoutedEventArgs e)
         {
-            login?.Cancel();login=new CancellationTokenSource();
+            identity?.Cancel();login?.Cancel();login=new CancellationTokenSource();
             var ct=login.Token;
             try
             {

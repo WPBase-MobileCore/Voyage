@@ -1,0 +1,138 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Threading;
+using System.Threading.Tasks;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
+
+namespace Voyage
+{
+    public sealed partial class ChannelView : UserControl
+    {
+        const Visibility On=Visibility.Visible, Off=Visibility.Collapsed;
+        readonly ObservableCollection<Entry> entries=new ObservableCollection<Entry>();
+        CancellationTokenSource request;
+        MainPage shell;
+        Func<int,CancellationToken,Task<Entry[]>> fetch;
+        ItemsWrapGrid wrap;
+        bool allowTiles, tiled, busy, auth;
+        int number;
+        string description;
+        internal bool More;
+        internal string Offset="";
+        internal void SetRefreshVisible(bool visible)=>Refresh.Visibility=visible?On:Off;
+
+        public ChannelView()
+        {
+            InitializeComponent();
+            Rows.ItemsSource=entries;
+            RowMore.Visibility=TileMore.Visibility=Off;
+        }
+        internal void Stop()
+        {
+            var previous=request;
+            request=null;
+            previous?.Cancel();
+            previous?.Dispose();
+        }
+        internal Task Start(MainPage host,string label,bool pages,bool grid,Func<int,CancellationToken,Task<Entry[]>> load)
+        {
+            shell=host;description=label;allowTiles=grid;fetch=load;
+            pageable=pages;
+            Fit(ActualWidth-24);
+            return Read(true);
+        }
+        bool pageable;
+        void PanelReady(object sender,RoutedEventArgs e)
+        {
+            // Search results may first become visible after the page is loaded.
+            wrap=(ItemsWrapGrid)sender;
+            Fit(ActualWidth-24);
+        }
+        void Resize(object sender,SizeChangedEventArgs e)=>Fit(e.NewSize.Width);
+        void Fit(double width)
+        {
+            if(Rows==null || Tiles==null)return;
+            bool useTiles=allowTiles && width>=490;
+            if(useTiles!=tiled)
+            {
+                tiled=useTiles;
+                Rows.Visibility=tiled?Off:On;
+                Tiles.Visibility=tiled?On:Off;
+                Rows.ItemsSource=tiled?null:entries;
+                Tiles.ItemsSource=tiled?entries:null;
+            }
+            if(!tiled)return;
+            if(wrap==null)return;
+            int columns=Math.Max(2,(int)(width/248));
+            wrap.ItemWidth=Math.Floor((width-16)/columns);
+            wrap.ItemHeight=Math.Round((wrap.ItemWidth-12)*.5625)+90;
+        }
+        async Task Read(bool reset)
+        {
+            if(reset)
+            {
+                Stop();request=new CancellationTokenSource();
+                number=0;Offset="";More=pageable;entries.Clear();
+            }
+            else if(busy || request==null || !More)return;
+            var ct=request.Token;
+            busy=true;auth=false;
+            Summary.Text=description;
+            Refresh.IsEnabled=false;
+            FetchProgress.Visibility=On;FetchProgress.IsIndeterminate=true;
+            Prompt.Visibility=Error.Visibility=TileMore.Visibility=RowMore.Visibility=Off;
+            var cursor=Offset;
+            try
+            {
+                var batch=await fetch(number+1,ct);
+                ct.ThrowIfCancellationRequested();
+                number++;
+                foreach(var row in batch)entries.Add(row);
+                if(batch.Length==0)More=false;
+                if(entries.Count==0)ShowMessage("暂无内容",false);
+                else Summary.Text=description+"  ·  "+entries.Count+" 项";
+                TileMore.Content=RowMore.Content="加载更多";
+            }
+            catch(Exception) when(ct.IsCancellationRequested){}
+            catch(Exception ex)
+            {
+                Offset=cursor;
+                auth=(ex as Fault)?.Kind==Failure.Auth && shell.Api.Account=="";
+                if(entries.Count==0)ShowMessage(auth?"登录后即可查看此页":ex.Message,true);
+                else
+                {
+                    More=true;
+                    Error.Text=ex.Message;Error.Visibility=On;
+                    TileMore.Content=RowMore.Content="重试加载";
+                }
+            }
+            finally
+            {
+                if(!ct.IsCancellationRequested)
+                {
+                    busy=false;Refresh.IsEnabled=true;
+                    FetchProgress.IsIndeterminate=false;FetchProgress.Visibility=Off;
+                    TileMore.Visibility=RowMore.Visibility=More && entries.Count>0?On:Off;
+                }
+            }
+        }
+        void ShowMessage(string text,bool action)
+        {
+            Message.Text=text;Prompt.Visibility=On;
+            Resolve.Visibility=action?On:Off;
+            Resolve.Content=auth?"前往登录":"重新加载";
+        }
+        async void ResolveClick(object sender,RoutedEventArgs e)
+        {
+            if(auth)shell.Settings(sender,e);else await Read(true);
+        }
+        async void Next(object sender,RoutedEventArgs e)=>await Read(false);
+        async void Reload(object sender,RoutedEventArgs e)=>await Read(true);
+        async void Open(object sender,ItemClickEventArgs e)
+        {
+            var entry=(Entry)e.ClickedItem;
+            if(entry.Open!=null)await shell.Guard(entry.Open);
+        }
+    }
+}

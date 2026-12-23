@@ -4,9 +4,10 @@ param([ValidateSet('Release','Debug','CoreCLR')][string]$Configuration='Release'
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..").Path
 $kit="${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.0.19041.0\x64"
-$folder=Join-Path $root "artifacts\$Configuration"
+$version=([xml](Get-Content "$root\App\Package.appxmanifest" -Raw)).Package.Identity.Version
+$folder=Join-Path $root "artifacts\$version\$Configuration"
 $source=if($Configuration -eq 'CoreCLR'){'CoreClrPackages'}else{'AppPackages'}
-$inputs=@(Get-ChildItem -LiteralPath "$root\App\$source" -Filter 'Voyage_*.appx' -File -Recurse | Where-Object {($_.Name -like '*Debug*') -eq ($Configuration -eq 'Debug')})
+$inputs=@(Get-ChildItem -LiteralPath "$root\App\$source" -Filter "Voyage_${version}_*.appx" -File -Recurse | Where-Object {($_.Name -like '*Debug*') -eq ($Configuration -eq 'Debug')})
 if(!$inputs.Count){throw 'No APPX found'}
 if(Test-Path -LiteralPath $folder){throw 'Output exists. Preserve existing packages before re-signing.'}
 [void](New-Item -Path $folder -ItemType Directory)

@@ -8,19 +8,19 @@ namespace Voyage
 {
     public sealed partial class MainPage
     {
-        Task Video(string id,long episode=0,long part=0)
+        internal async Task Video(string id,long episode=0,long part=0)
         {
-            return Browse("视频",async(n,ct)=>{
+            await Browse("视频",async(n,ct)=>{
                 var info=await api.View(id,ct);
                 ct.ThrowIfCancellationRequested();
                 long a=(long)info["aid"],c=part==0?(long)info["cid"]:part,owner=(long)info["owner"]["mid"];
                 var detail=view;
+                detail.VideoId=a;
+                ArrangeTabs();
                 Heading.Text=detail.Name=(string)info["title"];
                 detail.Restart=()=>Begin(a,c,episode,0);
                 detail.Tools=()=>{
                     Link(Actions,"选集",()=>{Items.ScrollIntoView(detail.Rows[0]);return Task.CompletedTask;});
-                    Link(Actions,"评论",()=>Replies(a,0));
-                    Link(Actions,"相关推荐",()=>Browse("相关推荐",async(i,t)=>{var r=await api.Related(a,t);t.ThrowIfCancellationRequested();Cards(r);}));
                     Link(Actions,"点赞",()=>Change("点赞",()=>api.Like(a,page.Token)));
                     Link(Actions,"投币",()=>Change("投币",()=>api.Coin(a,page.Token)));
                     Link(Actions,"收藏",()=>Folders(a));
@@ -41,7 +41,7 @@ namespace Voyage
                 await detail.Restart();
             });
         }
-        Task OpenRoom(long id)=>Browse("直播间",async(n,ct)=>{
+        internal Task OpenRoom(long id)=>Browse("直播间",async(n,ct)=>{
             var init=await api.Resolve(id,ct);
             long real=(long)init["room_id"];
             var info=await api.Room(real,ct);ct.ThrowIfCancellationRequested();

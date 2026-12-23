@@ -30,6 +30,8 @@
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml"><Generator>MSBuild:Compile</Generator></ApplicationDefinition>
     <Page Include="MainPage.xaml"><Generator>MSBuild:Compile</Generator></Page>
+    <Page Include="Pages\*.xaml"><Generator>MSBuild:Compile</Generator></Page>
+    <Compile Include="Pages\*.cs" />
     <AppxManifest Include="Package.appxmanifest" />
     <Content Include="Assets\*.png" />
     <Compile Include="*.cs" />

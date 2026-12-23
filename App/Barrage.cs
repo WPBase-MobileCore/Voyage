@@ -151,7 +151,8 @@ namespace Voyage
         void ToggleDanmaku(object sender,RoutedEventArgs e)
         {
             barrage.Enabled=!barrage.Enabled;barrage.Clear();
-            ((Windows.UI.Xaml.Controls.Button)sender).Content=barrage.Enabled?"弹幕":"弹幕关";
+            ChatGlyph.Opacity=barrage.Enabled?1:.38;
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(ChatGlyph,barrage.Enabled?"弹幕已开":"弹幕已关");
         }
         async Task Extras(long aid,long cid,CancellationToken ct)
         {

@@ -37,19 +37,24 @@ namespace Voyage
         {
             if(Stage==null || Shelf==null)return;
             bool watching=Stage.Visibility==On;
-            bool wide=watching && !full && ActualWidth>=720;
-            Header.Visibility=full?Off:On;Notice.Visibility=full?Off:On;
-            SearchBox.Visibility=watching?Off:On;
-            Shelf.Visibility=full?Off:On;
-            Body.ColumnDefinitions[1].Width=new GridLength(wide?Math.Min(415,ActualWidth*.42):0);
+            bool wide=watching && !full && (ActualWidth>=720 || (ActualWidth>=600 && ActualHeight<480));
+            ArrangeShell();
+            Header.Visibility=full?Off:On;Notice.Visibility=full || view==null?Off:On;
+            DetailRegion.Visibility=full?Off:On;
+            Body.ColumnDefinitions[1].Width=new GridLength(wide?Math.Max(290,Math.Min(415,ActualWidth*.42)):0);
             Grid.SetRowSpan(Stage,full||wide?2:1);
-            Grid.SetColumn(Shelf,wide?1:0);
+            Grid.SetColumn(DetailRegion,wide?1:0);
+            Grid.SetRow(DetailRegion,wide?0:1);
+            Grid.SetRowSpan(DetailRegion,wide?2:1);
             Stage.Height=full||wide?double.NaN:Math.Min(ActualWidth*.5625+88,Math.Max(130,ActualHeight*.54));
             Heading.MaxLines=watching && !wide?1:2;
         }
         void InitPlayback()
         {
             InitOverlay();
+            Player.DoubleTapped+=(s,e)=>{
+                if(Setting("videoGesture",1)!=0)Toggle(null,null);
+            };
             Speed.ItemsSource=new[]{"0.5×","0.75×","1×","1.25×","1.5×","2×"};
             Speed.SelectedIndex=2;
             Speed.SelectionChanged+=(s,e)=>Rate();
@@ -75,7 +80,7 @@ namespace Voyage
             };
             Player.MediaEnded+=async(s,e)=>{
                 if(live)await Guard(()=>Recover("直播流结束"));
-                else {settings.Remove(positionKey);clock.Stop();Play.Content="重播";}
+                else {settings.Remove(positionKey);clock.Stop();PlayGlyph.Symbol=Symbol.Refresh;}
             };
             clock.Tick+=Tick;
             Application.Current.Suspending+=(s,e)=>Remember();
@@ -110,7 +115,7 @@ namespace Voyage
                 }
                 if((now-save).TotalSeconds>7){save=now;Remember();}
             }
-            Play.Content=playing?"暂停":"播放";
+            PlayGlyph.Symbol=playing?Symbol.Pause:Symbol.Play;
             if(!recovering && (opening || playing || Player.CurrentState==Windows.UI.Xaml.Media.MediaElementState.Buffering)
                 && (now-progress).TotalSeconds>17)await Guard(()=>Recover("播放连接停滞"));
         }
@@ -124,7 +129,7 @@ namespace Voyage
             full=!full;
             var window=ApplicationView.GetForCurrentView();
             if(full)window.TryEnterFullScreenMode();else if(window.IsFullScreenMode)window.ExitFullScreenMode();
-            Expand.Content=full?"退出":"全屏";Layout();
+            ScreenGlyph.Symbol=full?Symbol.BackToWindow:Symbol.FullScreen;Layout();
         }
         async void Retry(object sender,RoutedEventArgs e)=>await Guard(Restart);
         async Task StopMedia()

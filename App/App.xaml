@@ -1,1 +1,40 @@
-<Application x:Class="Voyage.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"/>
+<Application x:Class="Voyage.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Application.Resources>
+      <DataTemplate x:Key="RowCard">
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Grid Visibility="{Binding ShowAvatar}" Width="54" Height="54" Margin="0,0,12,0">
+         <Ellipse Fill="{ThemeResource SystemControlBackgroundAccentBrush}" Opacity=".15"/>
+         <FontIcon Glyph="&#xE77B;" FontSize="22"/>
+         <Ellipse><Ellipse.Fill><ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse>
+        </Grid>
+        <Grid Visibility="{Binding ShowImage}" Width="{Binding Width}" Height="{Binding Height}" Margin="0,0,12,0" Background="#157A9BA9">
+         <Image Source="{Binding Cover}" Stretch="UniformToFill"/>
+         <Border Background="#C0000000" VerticalAlignment="Bottom" HorizontalAlignment="Right">
+          <TextBlock Text="{Binding Badge}" FontSize="12" Margin="4,1" Foreground="White"/>
+         </Border>
+        </Grid>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="2,3,0,3">
+         <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="{Binding Lines}" TextTrimming="CharacterEllipsis"/>
+         <TextBlock Text="{Binding Detail}" Opacity=".68" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+        </StackPanel>
+       </Grid>
+      </DataTemplate>
+
+  <DataTemplate x:Key="TileCard">
+   <Grid Margin="6,4,6,12">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="74"/></Grid.RowDefinitions>
+    <Grid Background="#157A9BA9">
+     <Image Source="{Binding Cover}" Stretch="UniformToFill"/>
+     <Border Background="#CE101820" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="6">
+      <TextBlock Text="{Binding Badge}" FontSize="12" Margin="5,2" Foreground="White"/>
+     </Border>
+    </Grid>
+    <Grid Grid.Row="1" Margin="0,7,0,0">
+     <TextBlock Text="{Binding Title}" FontSize="15" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Text="{Binding Detail}" VerticalAlignment="Bottom" Opacity=".65" FontSize="13" TextTrimming="CharacterEllipsis"/>
+    </Grid>
+   </Grid>
+  </DataTemplate>
+ </Application.Resources>
+</Application>

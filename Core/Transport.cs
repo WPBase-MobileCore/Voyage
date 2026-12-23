@@ -15,8 +15,20 @@ namespace Voyage
     {
         public readonly Failure Kind;
         public readonly int Code;
-        public Fault(Failure kind, string reason, int code = 0) : base(kind + " " + code + " · " + reason)
+        public Fault(Failure kind, string reason, int code = 0) : base(Describe(kind,reason,code))
         { Kind = kind; Code = code; }
+        static string Describe(Failure kind,string reason,int code)
+        {
+            string suffix=code==0?"":"（"+code+"）";
+            switch(kind)
+            {
+                case Failure.Rate:return "请求受到限制，请稍后再试"+suffix;
+                case Failure.Offline:return "无法连接服务器，请检查网络"+suffix;
+                case Failure.Auth:if(code!=0)return "访问受限，请检查登录状态"+suffix;break;
+                case Failure.Http:return "服务器未能处理请求"+suffix;
+            }
+            return (string.IsNullOrWhiteSpace(reason)?"请求失败，请稍后再试":reason)+suffix;
+        }
         public static Fault From(int n, string message)
         {
             return new Fault(n == 429 || n == -412 || n == -509 || n == -352 || n == 412 ? Failure.Rate :

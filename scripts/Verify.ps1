@@ -1,9 +1,11 @@
 # Verifies block hashes, signatures and platform declarations without changing any trust store.
-param([string]$Configuration='CoreCLR')
+param([ValidateSet('Release','Debug','CoreCLR','MobileCore')][string]$Configuration='CoreCLR',[switch]$Legacy)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.Security.Cryptography.Pkcs
-$folder=(Resolve-Path "$PSScriptRoot\..\artifacts\$Configuration").Path
+$version=([xml](Get-Content "$PSScriptRoot\..\App\Package.appxmanifest" -Raw)).Package.Identity.Version
+$folder=if($Legacy){(Resolve-Path "$PSScriptRoot\..\artifacts\$Configuration").Path}
+        else{(Resolve-Path "$PSScriptRoot\..\artifacts\$version\$Configuration").Path}
 $release=$Configuration -eq 'MobileCore'
 $certName=if($release){'MobileCore-Signing-Cert.cer'}else{'WPBase-Test.cer'}
 $cert=[Security.Cryptography.X509Certificates.X509Certificate2]::new("$folder\$certName")
@@ -26,6 +28,11 @@ foreach($app in Get-ChildItem -LiteralPath $folder -Recurse -Filter '*.appx'){
         $min=[version]$target.MinVersion
         if($min -gt [version]'10.0.10240.0'){throw 'Unsupported dependency'}
         if($app.Name.StartsWith('Voyage_')){
+            if(!$Legacy -and $manifest.Package.Identity.Version -ne $version){throw 'Unexpected version'}
+            if($Configuration -in 'CoreCLR','MobileCore'){
+                $deps=$manifest.Package.Dependencies.PackageDependency.Name
+                if('Microsoft.NET.CoreRuntime.1.1' -notin $deps -or 'Microsoft.VCLibs.140.00' -notin $deps -or !$archive.GetEntry('entrypoint/Voyage.exe')){throw 'Incomplete CoreCLR package'}
+            }
             if($manifest.Package.Identity.Name -cne 'WPBase.Voyage' -or $manifest.Package.Identity.Publisher -cne $cert.Subject){throw 'Unexpected package identity'}
             $verified+=$arch
             if($min -ne [version]'10.0.10240.0' -or $app.BaseName -notlike "*_$arch*"){throw "Wrong platform $arch $min"}

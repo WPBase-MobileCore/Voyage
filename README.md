@@ -4,11 +4,11 @@ WPBase 独立维护的原生哔哩哔哩第三方客户端实验版。显示名�
 
 ## 试用
 
-前往[私有仓库预发布页](https://github.com/WPBase-MobileCore/Voyage/releases/tag/v1.0.0.0-preview.1)下载对应的 ARM（ARM32）、x86 或 x64 APPX。缺少框架时解压 Dependencies.zip，选用同架构的 CoreRuntime 1.1 和 VCLibs 14。仅在允许侧载且信任发布者的设备上安装。尚未完成 Mobile 真机验收。
+本机生成的 1.2.0.0 ARM（ARM32）、x86 和 x64 签名包位于 `artifacts/1.2.0.0/MobileCore`，对应依赖位于 `Dependencies/<架构>`。此版本尚未发布 GitHub Release。仅在允许侧载且信任发布者的设备上安装；尚未完成 Windows 10 Mobile 真机验收。
 
 本机发布目录为 `artifacts/MobileCore`。这里使用与 WPBase MobileCore Store 一致的签名证书，主题 `CN=MegaApp-UwpProbe-Test`，指纹 `718A5E27677C6F4C33A2B9908A3A054239CA09A5`。这是团队自签证书，并非公共 CA 签发。脚本不修改系统信任。开发用 `artifacts/CoreCLR` 是独立的一次性测试签名，包系列及应用数据与预发布包隔离。切勿将测试证书加入受信任根或分发私钥。
 
-首页横向滑动频道，支持下拉选择搜索类别。视频搜索可直接输入 BV 号，直播搜索可直接输入房间号。播放页按钮栏、视频操作栏支持左右滑动。进入「我的」可调整主题、弹幕及扫码登录。部分接口会要求额外验证，详见 [测试报告](Reports/验收.md) 和 [已知问题](Reports/已知问题.md)。
+首页横向滑动频道，支持下拉选择搜索类别。视频搜索可直接输入 BV 号，直播搜索可直接输入房间号。播放页按钮栏、视频操作栏支持左右滑动。详情以 Pivot 拆分视频、评论和相关推荐；设置可自选启动首页、刷新按钮、双击播放手势和多种动态磁贴主题。磁贴仅在 Windows 10 开始屏幕支持，选定主题后打开或刷新对应频道更新。进入「我的」可调整主题、弹幕及扫码登录。部分接口会要求额外验证，详见 [测试报告](Reports/验收.md) 和 [已知问题](Reports/已知问题.md)。
 
 ## 构建与复测
 

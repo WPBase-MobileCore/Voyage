@@ -4,14 +4,14 @@ param()
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..").Path
 $kit="${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.0.19041.0\x64"
-$src="$root\artifacts\CoreCLR"
-$dest="$root\artifacts\MobileCore"
+$version=([xml](Get-Content "$root\App\Package.appxmanifest" -Raw)).Package.Identity.Version
+$src="$root\artifacts\$version\CoreCLR"
+$dest="$root\artifacts\$version\MobileCore"
 $cert=Get-Item Cert:\CurrentUser\My\718A5E27677C6F4C33A2B9908A3A054239CA09A5
 if(!$cert.HasPrivateKey -or $cert.Subject -cne 'CN=MegaApp-UwpProbe-Test' -or !(Test-Certificate -Cert $cert -Policy Authenticode)){
     throw 'Expected the trusted MobileCore code signing certificate with its private key'
 }
 if(Test-Path -LiteralPath $dest){throw 'Preserve previous MobileCore output before signing'}
-$version=([xml](Get-Content "$root\App\Package.appxmanifest" -Raw)).Package.Identity.Version
 & "$PSScriptRoot\Verify.ps1" -Configuration CoreCLR
 $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))
 if($drive.AvailableFreeSpace -lt 320MB){throw 'Insufficient free disk space'}

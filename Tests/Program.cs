@@ -41,10 +41,14 @@ class Probe
                 await Check("errors",async()=>{
                     try {Bili.Decode("{\"code\":0,\"data\":{\"v_voucher\":\"challenge\"}}");throw new Exception("voucher");}
                     catch(Fault f) when(f.Kind==Failure.Verification){}
-                    foreach(int code in new[]{-101,-352,-412,429,403})
+                    foreach(int code in new[]{-101,-352,-412,412,429,403})
                     {
                         try {Bili.Decode("{\"code\":"+code+"}");throw new Exception("not reported");}
-                        catch(Fault f) when(f.Kind==(code==-101||code==403?Failure.Auth:Failure.Rate)){}
+                        catch(Fault f) when(f.Kind==(code==-101||code==403?Failure.Auth:Failure.Rate))
+                        {
+                            if(f.Code!=code || !f.Message.Contains(code.ToString()) ||
+                               (f.Kind==Failure.Rate && !f.Message.Contains("限制")))throw;
+                        }
                     }
                     using var cancel=new CancellationTokenSource();cancel.Cancel();
                     try {await api.View("2",cancel.Token);throw new Exception("cancel");}catch(OperationCanceledException){}

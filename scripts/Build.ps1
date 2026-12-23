@@ -10,6 +10,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..").Path
 $project=Join-Path $root 'App\Voyage.csproj'
+$buildVersion=([xml](Get-Content "$root\Directory.Build.props" -Raw)).Project.PropertyGroup.Version
 if(!(Test-Path -LiteralPath $MSBuild)){
     $MSBuild=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -all -products '*' -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
 }
@@ -20,7 +21,7 @@ foreach($cpu in $Architecture){
     $free=$drive.AvailableFreeSpace
     Write-Output "$cpu $Configuration ($([int]($free/1MB)) MiB free)"
     if(($native -and $free -lt 750MB) -or ($free -lt 320MB)){throw 'Insufficient disk space for this build'}
-    $options=@($project,'/nologo','/v:minimal','/m:1','/p:Version=1.0.0',"/p:Configuration=$Configuration","/p:Platform=$cpu")
+    $options=@($project,'/nologo','/v:minimal','/m:1',"/p:Version=$buildVersion","/p:Configuration=$Configuration","/p:Platform=$cpu")
     if($CompileOnly){$options+='/p:UseDotNetNativeToolchain=false';$options+='/p:GenerateAppxPackageOnBuild=false'}
     elseif($CoreClr){
         $options+='/p:UseDotNetNativeToolchain=false'
