@@ -4,7 +4,11 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.Security.Cryptography.Pkcs
 $folder=(Resolve-Path "$PSScriptRoot\..\artifacts\$Configuration").Path
-$cert=[Security.Cryptography.X509Certificates.X509Certificate2]::new("$folder\WPBase-Test.cer")
+$release=$Configuration -eq 'MobileCore'
+$certName=if($release){'MobileCore-Signing-Cert.cer'}else{'WPBase-Test.cer'}
+$cert=[Security.Cryptography.X509Certificates.X509Certificate2]::new("$folder\$certName")
+if($release -and $cert.Thumbprint -ne '718A5E27677C6F4C33A2B9908A3A054239CA09A5'){throw 'Unexpected MobileCore signer'}
+$verified=@()
 function Read-PackagePart($archive,$name){
     $item=$archive.GetEntry($name)
     if(!$item){throw "Missing $name"}
@@ -22,6 +26,8 @@ foreach($app in Get-ChildItem -LiteralPath $folder -Recurse -Filter '*.appx'){
         $min=[version]$target.MinVersion
         if($min -gt [version]'10.0.10240.0'){throw 'Unsupported dependency'}
         if($app.Name.StartsWith('Voyage_')){
+            if($manifest.Package.Identity.Name -cne 'WPBase.Voyage' -or $manifest.Package.Identity.Publisher -cne $cert.Subject){throw 'Unexpected package identity'}
+            $verified+=$arch
             if($min -ne [version]'10.0.10240.0' -or $app.BaseName -notlike "*_$arch*"){throw "Wrong platform $arch $min"}
             $p7=Read-PackagePart $archive 'AppxSignature.p7x'
             $signed=[Security.Cryptography.Pkcs.SignedCms]::new()
@@ -49,3 +55,5 @@ foreach($app in Get-ChildItem -LiteralPath $folder -Recurse -Filter '*.appx'){
         Write-Output "$arch $($manifest.Package.Identity.Name) min=$min"
     }finally{$archive.Dispose()}
 }
+if(!$verified.Count){throw 'No Voyage package found'}
+if($release -and (($verified | Sort-Object) -join ',') -ne 'arm,x64,x86'){throw 'Expected one package per architecture'}

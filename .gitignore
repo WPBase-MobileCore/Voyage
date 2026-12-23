@@ -4,6 +4,9 @@ packages/
 .local/
 *.user
 *.pfx
+*.p12
+*.pvk
+*.key
 AppPackages/
 CoreClrPackages/
 BundleArtifacts/

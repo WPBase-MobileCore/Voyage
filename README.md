@@ -4,9 +4,9 @@ WPBase 独立维护的原生哔哩哔哩第三方客户端实验版。显示名�
 
 ## 试用
 
-本次交付目录为 [artifacts/CoreCLR](artifacts/CoreCLR/)。选择与设备匹配的 ARM、x86 或 x64 主包和同目录 Dependencies 下相同架构的依赖。ARM 指 ARM32。包使用本次本地生成的 WPBase-Test.cer 签名，该证书不能证明 WPBase 的正式发布身份。仅在认可该测试证书和代码的测试设备上侧载。尚未完成 Mobile 真机验收。不要把测试证书加入受信任根，也不要把私钥发给其他人。
+前往[私有仓库预发布页](https://github.com/WPBase-MobileCore/Voyage/releases/tag/v1.0.0.0-preview.1)下载对应的 ARM（ARM32）、x86 或 x64 APPX。缺少框架时解压 Dependencies.zip，选用同架构的 CoreRuntime 1.1 和 VCLibs 14。仅在允许侧载且信任发布者的设备上安装。尚未完成 Mobile 真机验收。
 
-签名内容与设备信任是两项检查。运行 PowerShell 7 下的 `./scripts/Verify.ps1` 可核验签名内容、文件块和清单。仅当设备已经信任该测试发布者并允许侧载时，才可通过系统安装器安装。没有自动建立信任。测试签名私钥是一次性的，下次正式签名应由 WPBase 使用已有的发布凭据完成。源码仓库不提交构建产物、用户凭据或签名材料。
+本机发布目录为 `artifacts/MobileCore`。这里使用与 WPBase MobileCore Store 一致的签名证书，主题 `CN=MegaApp-UwpProbe-Test`，指纹 `718A5E27677C6F4C33A2B9908A3A054239CA09A5`。这是团队自签证书，并非公共 CA 签发。脚本不修改系统信任。开发用 `artifacts/CoreCLR` 是独立的一次性测试签名，包系列及应用数据与预发布包隔离。切勿将测试证书加入受信任根或分发私钥。
 
 首页横向滑动频道，支持下拉选择搜索类别。视频搜索可直接输入 BV 号，直播搜索可直接输入房间号。播放页按钮栏、视频操作栏支持左右滑动。进入「我的」可调整主题、弹幕及扫码登录。部分接口会要求额外验证，详见 [测试报告](Reports/验收.md) 和 [已知问题](Reports/已知问题.md)。
 
@@ -19,6 +19,10 @@ WPBase 独立维护的原生哔哩哔哩第三方客户端实验版。显示名�
 ./scripts/Build.ps1 -CoreClr
 ./scripts/Sign-Test.ps1 -Configuration CoreCLR
 ./scripts/Verify.ps1
+
+# 仅在有本机 MobileCore 签名权限时，对自行构建的 CoreCLR 包执行
+./scripts/Sign-MobileCore.ps1
+./scripts/Verify.ps1 -Configuration MobileCore
 
 # 标准 Release 路径启用 .NET Native。仅在有足够空间时运行。
 ./scripts/Build.ps1
