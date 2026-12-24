@@ -76,7 +76,7 @@ namespace Voyage
                     using(var guest=new Bili("bili_jct=00000000000000000000000000000000"))
                     {
                         var calls=new System.Collections.Generic.Dictionary<string,Func<Task>>{
-                            {"coin",()=>guest.Coin(2,ct)},{"like",()=>guest.Like(2,ct)},{"follow",()=>guest.Follow(2,ct)},
+                            {"coin",()=>guest.Coin(2,1,false,ct)},{"like",()=>guest.Like(2,ct)},{"follow",()=>guest.Follow(2,ct)},
                             {"later",()=>guest.Later(2,ct)},{"say",()=>guest.Say(1,"test",ct)}
                         };
                         foreach(var call in calls)

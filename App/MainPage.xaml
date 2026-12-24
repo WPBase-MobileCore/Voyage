@@ -99,7 +99,7 @@
      <Grid x:Name="Stage" Visibility="Collapsed" Background="Black" RequestedTheme="Dark">
       <Grid.RenderTransform><TranslateTransform x:Name="StageSlide"/></Grid.RenderTransform>
       <MediaElement x:Name="Player" AutoPlay="True" Stretch="Uniform"/>
-      <draw:CanvasControl x:Name="Overlay" IsHitTestVisible="False"/>
+      <draw:CanvasAnimatedControl x:Name="Overlay" IsHitTestVisible="False"/>
       <TextBlock x:Name="Caption" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,12,12,18" FontSize="18" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" IsHitTestVisible="False"/>
       <Grid x:Name="Touch" Background="Transparent" ManipulationMode="TranslateX,TranslateY"/>
       <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40,0">
@@ -291,7 +291,7 @@
      <Slider Header="速度（像素 / 秒）" x:Name="Velocity" Minimum="45" Maximum="260"/>
      <Slider Header="密度（最多行数）" x:Name="Density" Minimum="1" Maximum="16"/>
      <TextBox x:Name="Filter" Header="屏蔽词" PlaceholderText="多个词用逗号分隔"/>
-     <TextBlock Text="bilibili re:uwp 1.4.0.0  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
+     <TextBlock Text="bilibili re:uwp 1.4.1.0  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
     </StackPanel>
    </ScrollViewer>
   </Grid>

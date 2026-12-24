@@ -401,11 +401,6 @@ namespace Voyage
         });
         async Task Change(string label,Func<Task<JToken>> call)
         {
-            if(label=="投币")
-            {
-                var dialog=new ContentDialog{Title="投出 1 枚硬币？",Content=Heading.Text,PrimaryButtonText="投币",SecondaryButtonText="取消"};
-                if(await dialog.ShowAsync()!=ContentDialogResult.Primary)return;
-            }
             await call();Toast(label=="稍后再看"?"已加入稍后再看":label+"成功");
         }
     }

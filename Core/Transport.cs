@@ -58,14 +58,18 @@ namespace Voyage
             }
             parts["wts"] = timestamp.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var canonical = string.Join("&", parts.Select(k => k.Key + "=" + k.Value));
+            return canonical + "&w_rid=" + Hash(canonical + key);
+        }
+        internal static string Hash(string text)
+        {
 #if WINDOWS_UWP
             var md5 = Windows.Security.Cryptography.Core.HashAlgorithmProvider.OpenAlgorithm("MD5");
-            var bytes = Windows.Security.Cryptography.CryptographicBuffer.CreateFromByteArray(Encoding.UTF8.GetBytes(canonical + key));
+            var bytes = Windows.Security.Cryptography.CryptographicBuffer.CreateFromByteArray(Encoding.UTF8.GetBytes(text));
             var hash = Windows.Security.Cryptography.CryptographicBuffer.EncodeToHexString(md5.HashData(bytes));
 #else
-            var hash = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(Encoding.UTF8.GetBytes(canonical + key)));
+            var hash = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(Encoding.UTF8.GetBytes(text)));
 #endif
-            return canonical + "&w_rid=" + hash.ToLowerInvariant();
+            return hash.ToLowerInvariant();
         }
     }
 
@@ -129,7 +133,7 @@ namespace Voyage
                 throw new Fault(Failure.Verification,"哔哩哔哩要求安全验证，请登录或稍后重试");
             return data;
         }
-        public async Task<string> Read(string url, CancellationToken ct, string form = null, string page = null)
+        public async Task<string> Read(string url, CancellationToken ct, string form = null, string page = null, bool cookies = true)
         {
             var uri = new Uri(url);
             if(uri.Scheme!="https" || !(uri.Host.EndsWith(".bilibili.com") || uri.Host.EndsWith(".hdslb.com") || uri.Host.EndsWith(".bilivideo.com")))
@@ -143,7 +147,7 @@ namespace Voyage
                     timeout.CancelAfter(14000);
                     string cookie;
                     lock(sync) cookie = jar.GetCookieHeader(uri);
-                    if(cookie.Length>0) req.Headers.TryAddWithoutValidation("Cookie",cookie);
+                    if(cookies && cookie.Length>0) req.Headers.TryAddWithoutValidation("Cookie",cookie);
                     if(form!=null) req.Content = new StringContent(form,Encoding.UTF8,form.StartsWith("{")?"application/json":"application/x-www-form-urlencoded");
                     if(page!=null)
                     {

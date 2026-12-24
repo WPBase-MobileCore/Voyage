@@ -54,11 +54,30 @@ namespace Voyage
         }
     }
 
+    public sealed class Remark
+    {
+        public string Text;
+        public int Mode=1,Size=25,Color=0xFFFFFF;
+    }
+
     public sealed class Chat
     {
         readonly Bili api;
         public Chat(Bili client) { api=client; }
-        public event Action<string> Message;
+        public event Action<Remark> Message;
+        public static Remark Parse(JObject packet)
+        {
+            var info=packet["info"] as JArray;
+            var text=info==null || info.Count<2?null:(string)info[1];
+            if(string.IsNullOrEmpty(text))return null;
+            var remark=new Remark{Text=text};
+            var style=info[0] as JArray;
+            if(style!=null && style.Count>3)
+            {
+                remark.Mode=(int?)style[1]??1;remark.Size=(int?)style[2]??25;remark.Color=(int?)style[3]??0xFFFFFF;
+            }
+            return remark;
+        }
         public event Action<string> State;
         static Task Send(ClientWebSocket socket,int op,string s,CancellationToken ct) =>
             socket.SendAsync(new ArraySegment<byte>(Packets.Encode(op,s)),WebSocketMessageType.Binary,true,ct);
@@ -128,8 +147,8 @@ namespace Voyage
                                         if(op==3) failures=0;
                                         if(op==5 && ((string)obj["cmd"]??"").StartsWith("DANMU_MSG") && obj["info"] is JArray)
                                         {
-                                            var msg=(string)obj["info"][1];
-                                            if(!string.IsNullOrEmpty(msg) && !ct.IsCancellationRequested) Message?.Invoke(msg);
+                                            var msg=Parse(obj);
+                                            if(msg!=null && !ct.IsCancellationRequested) Message?.Invoke(msg);
                                         }
                                     });
                                 }

@@ -8,8 +8,6 @@ namespace Voyage
 {
     public sealed partial class Bili
     {
-        public Task<JToken> Qr(CancellationToken ct) => Get(Passport+"/x/passport-login/web/qrcode/generate",ct);
-        public Task<JToken> Poll(string key,CancellationToken ct) => Get(Passport+"/x/passport-login/web/qrcode/poll?qrcode_key="+Uri.EscapeDataString(key),ct);
         public Task<JToken> Me(CancellationToken ct) => Get("/x/web-interface/nav",ct);
         public Task<JToken> View(string bv,CancellationToken ct) => Get("/x/web-interface/view?"+(bv.StartsWith("BV")?"bvid=":"aid=")+Uri.EscapeDataString(bv),ct,false,90);
         public Task<JToken> Season(long season,CancellationToken ct) => Get("/pgc/view/web/season?season_id="+season,ct,false,90);
@@ -118,7 +116,11 @@ namespace Voyage
         const string Web="&from_spmid=333.788.0.0&spmid=333.788.0.0&statistics=%7B%22appId%22%3A100%2C%22platform%22%3A5%7D&eab_x=2&ramval=0&source=web_normal&ga=1";
         static string Watch(long aid) => "https://www.bilibili.com/video/av"+aid+"/";
         public Task<JToken> Like(long aid,CancellationToken ct) => Post("/x/web-interface/archive/like","aid="+aid+"&like=1"+Web,ct,Watch(aid));
-        public Task<JToken> Coin(long aid,CancellationToken ct) => Post("/x/web-interface/coin/add","aid="+aid+"&multiply=1&select_like=0&cross_domain=true"+Web,ct,Watch(aid));
+        Task<JToken> WebCoin(long aid,int count,bool like,CancellationToken ct) =>
+            Post("/x/web-interface/coin/add","aid="+aid+"&multiply="+count+"&select_like="+(like?1:0)+"&cross_domain=true"+Web,ct,Watch(aid));
+        // How many coins this account already gave the video.
+        public async Task<int> Coined(long aid,CancellationToken ct) =>
+            (int?)(await Get("/x/web-interface/archive/coins?aid="+aid,ct,false,0,Watch(aid)))["multiply"]??0;
         public Task<JToken> Later(long aid,CancellationToken ct) => Post("/x/v2/history/toview/add","aid="+aid,ct,Watch(aid));
         public Task<JToken> Favorite(long aid,long fid,CancellationToken ct) => Post("/x/v3/fav/resource/deal","rid="+aid+"&type=2&add_media_ids="+fid+"&del_media_ids=&platform=web"+Web,ct,Watch(aid));
         public Task<JToken> Follow(long mid,CancellationToken ct) => Post("/x/relation/modify","fid="+mid+"&act=1&re_src=11"+Web,ct,"https://space.bilibili.com/"+mid);

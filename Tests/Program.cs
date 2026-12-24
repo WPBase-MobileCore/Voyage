@@ -65,6 +65,11 @@ class Probe
                     try {Packets.Parse(new byte[16],(o,x)=>{});throw new Exception("invalid length");}catch(System.IO.InvalidDataException){}
                     return "OK zlib+brotli 4";
                 });
+                await Check("live remark",()=>{
+                    var r=Chat.Parse(JObject.Parse("{\"cmd\":\"DANMU_MSG\",\"info\":[[0,4,18,16738408,1],\"你好\"]}"));
+                    if(r.Text!="你好" || r.Mode!=4 || r.Size!=18 || r.Color!=16738408 || Chat.Parse(JObject.Parse("{\"cmd\":\"DANMU_MSG\"}"))!=null)throw new Exception("remark");
+                    return Task.FromResult("OK colour/size/mode");
+                });
                 await Check("errors",async()=>{
                     try {Bili.Decode("{\"code\":0,\"data\":{\"v_voucher\":\"challenge\"}}");throw new Exception("voucher");}
                     catch(Fault f) when(f.Kind==Failure.Verification){}
@@ -84,11 +89,12 @@ class Probe
                 await Check("write requests",async()=>{
                     using var spy=new Spy();
                     using var user=new Bili("SESSDATA=s; bili_jct=token; DedeUserID=1",spy);
-                    await user.Coin(2,ct);
+                    await user.Coin(2,2,true,ct);
                     await user.Say(7,"你好 & hi",ct);
                     var coin=spy.Writes[0];var say=spy.Writes[1];
                     if(!coin.Cookie.Contains("buvid3=device") || !coin.Cookie.Contains("SESSDATA=s"))throw new Exception("coin cookie "+coin.Cookie);
                     if(coin.Origin!="https://www.bilibili.com" || !coin.Page.EndsWith("/video/av2/") || !coin.Body.Contains("csrf=token"))throw new Exception("coin source");
+                    if(!coin.Body.Contains("multiply=2&select_like=1"))throw new Exception("coin amount");
                     if(say.Origin!="https://live.bilibili.com" || !say.Page.EndsWith("/7") || !say.Url.Contains("w_rid=") || !say.Body.Contains("roomid=7"))throw new Exception("live source");
                     if(!say.Body.Contains("msg="+Uri.EscapeDataString("你好 & hi")+"&"))throw new Exception("live text");
                     await user.Danmaku(2,62131,12.5,"前方高能",ct);
@@ -96,6 +102,11 @@ class Probe
                     var shot=spy.Writes[2];var like=spy.Writes[3];
                     if(!shot.Url.Contains("/x/v2/dm/post?") || !shot.Url.Contains("w_rid=") || !shot.Body.Contains("oid=62131") || !shot.Body.Contains("progress=12500") || !shot.Body.Contains("msg="+Uri.EscapeDataString("前方高能")))throw new Exception("danmaku "+shot.Body);
                     if(!like.Url.EndsWith("thumb?csrf=token") || (string)JObject.Parse(like.Body)["dyn_id_str"]!="99" || like.Type!="application/json" || shot.Type!="application/x-www-form-urlencoded")throw new Exception("post like");
+                    user.AccessToken="token/1";
+                    await user.Coin(2,1,false,ct);
+                    var app=spy.Writes[4];
+                    if(!app.Url.StartsWith("https://app.bilibili.com/x/v2/view/coin/add") || app.Cookie!="" || !app.Body.Contains("access_key=token%2F1&aid=2&appkey=") || !app.Body.Contains("&sign="))throw new Exception("app coin "+app.Body);
+                    if(Bili.AppSign(new System.Collections.Generic.Dictionary<string,string>{["local_id"]="0"},0)!="appkey=4409e2ce8ffd12b8&local_id=0&ts=0&sign=e134154ed6add881d28fbdf68653cd9c")throw new Exception(Bili.AppSign(new System.Collections.Generic.Dictionary<string,string>{["local_id"]="0"},0));
                     if(spy.Devices!=1)throw new Exception("device requested "+spy.Devices);
                     using var next=new Bili("SESSDATA=s; bili_jct=token",new Spy());
                     next.RestoreDevice(user.DeviceSession);
@@ -206,7 +217,7 @@ class Probe
                 {
                     int count=0;
                     chat.State+=Console.WriteLine;
-                    chat.Message+=m=>{Console.WriteLine("DANMU_MSG length="+m.Length); if(++count>=3) stop.Cancel();};
+                    chat.Message+=m=>{Console.WriteLine("DANMU_MSG length="+m.Text.Length+" color="+m.Color.ToString("X6")); if(++count>=3) stop.Cancel();};
                     await chat.Run(room,stop.Token);
                     Console.WriteLine("Received "+count);
                     if(count==0) Environment.ExitCode=2;
@@ -290,7 +301,12 @@ class Probe
                     return a.Count+" "+(a.First?["title"]??a.First?["uname"]);});
             foreach(var kind in new[]{"推荐","热门","排行","直播"})
                 await Check(kind,async()=>{var d=await api.Feed(kind,1,"",ct);var rows=(JArray)(d["list"]??d["item"]??d["recommend_room_list"]);return rows.Count+" "+rows.First(x=>!string.IsNullOrEmpty((string)x["title"]))["title"];});
-            await Check("QR",async()=>((string)(await api.Qr(ct))["url"]).StartsWith("https://").ToString());
+            await Check("QR",async()=>{
+                var q=await api.LoginCode(ct);
+                int state=await api.LoginState((string)q["auth_code"],ct);
+                if(!((string)q["url"]).StartsWith("https://") || state!=86039)throw new Exception("state "+state);
+                return "OK waiting for scan";
+            });
             await Check("video",async()=>{
                 var d=await api.View("BV1xx411c7mD",ct);
                 var a=(long)d["aid"]; var c=(long)d["cid"];

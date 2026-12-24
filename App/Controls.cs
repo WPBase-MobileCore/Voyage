@@ -65,7 +65,7 @@ namespace Voyage
             slideEnd=DateTime.UtcNow.AddMilliseconds(350);
             FindPager();
             if(sliding || !paged)return;
-            sliding=true;CompositionTarget.Rendering+=SlideFrame;
+            sliding=true;barrage.Hidden=false;CompositionTarget.Rendering+=SlideFrame;
         }
         void SlideFrame(object sender,object e)
         {
@@ -78,7 +78,11 @@ namespace Voyage
             CompositionTarget.Rendering-=SlideFrame;sliding=false;
             RestStage();
         }
-        void RestStage()=>StageSlide.X=paged && DetailPivot.SelectedIndex>0?ActualWidth:0;
+        void RestStage()
+        {
+            StageSlide.X=paged && DetailPivot.SelectedIndex>0?ActualWidth:0;
+            barrage.Hidden=StageSlide.X>0;
+        }
         static void Place(Panel host,params FrameworkElement[] tools)
         {
             foreach(var tool in tools)
@@ -112,7 +116,7 @@ namespace Voyage
             if(!sliding)RestStage();
 
             float scale=tall && ActualWidth<500?.8f:1;
-            if(barrage.Scale!=scale){barrage.Scale=scale;barrage.Clear();}
+            barrage.Scale=scale;
 
             bool roomy=full?ActualWidth>=480:wide && ActualWidth>=860;
             Grid.SetRow(Timeline,roomy?0:1);

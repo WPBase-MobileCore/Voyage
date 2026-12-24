@@ -26,7 +26,7 @@ namespace Voyage
         string positionKey=>"p"+api.Account+"-"+cid;
         int refreshed;
         double resume;
-        readonly DispatcherTimer clock=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(40)};
+        readonly DispatcherTimer clock=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
         DateTime progress,save;
         double previous;
         static readonly int[] videoQ={16,32,64,80,112,116,120};
@@ -60,7 +60,7 @@ namespace Voyage
             Player.MediaEnded+=async(s,e)=>{
                 if(live)await Guard(()=>Recover("直播流结束"));
                 else if(looping)await Guard(()=>Restart(0));
-                else {ended=true;settings.Remove(positionKey);clock.Stop();barrage.Clear();ShowState();Reveal();}
+                else {ended=true;settings.Remove(positionKey);clock.Stop();barrage.Sync(0,1,false);barrage.Clear();ShowState();Reveal();}
             };
             clock.Tick+=Tick;
             Application.Current.Suspending+=(s,e)=>Remember();
@@ -78,9 +78,9 @@ namespace Voyage
         async void Tick(object sender,object args)
         {
             double pos=Player.Position.TotalSeconds;
+            barrage.Sync(pos,rates[rate],Playing);
             if(Playing)
             {
-                barrage.Time=pos;Overlay.Invalidate();
                 if(captions.Count>0)Caption.Text=captions.FirstOrDefault(c=>c.At<=pos && pos<c.End)?.Text??"";
             }
             var now=DateTime.UtcNow;
@@ -133,7 +133,7 @@ namespace Voyage
             Stage.Visibility=Off;Composer.Visibility=Off;
             Player.Source=null;source?.Dispose();source=null;plans.Clear();
             cid=room=aid=ep=0;opening=ended=false;
-            barrage.Load(new List<Cue>());captions.Clear();Caption.Text="";
+            barrage.Sync(0,1,false);barrage.Load(new List<Cue>());captions.Clear();Caption.Text="";
             subtitles.Clear();subtitle=-1;
             KeepAwake();
             var old=chat;chat=null;if(old!=null)await old;
@@ -155,12 +155,17 @@ namespace Voyage
             EnterStage();
             Layout();
             Note("正在获取播放源…",true);
-            barrage.Live=live;
+            barrage.Load(new List<Cue>(),live);
             if(live)
             {
                 var wire=new Chat(api);
                 int received=0;
-                wire.Message+=m=>{if(!ct.IsCancellationRequested){barrage.Receive(m);LiveLabel.Text="直播中 · 弹幕 "+(++received);}};
+                wire.Message+=m=>{
+                    if(ct.IsCancellationRequested)return;
+                    barrage.Receive(new Cue{Text=m.Text,Mode=m.Mode,Size=m.Size,Color=m.Color});
+                    LiveLabel.Text="直播中 · 弹幕 "+(++received);
+                };
+                wire.State+=text=>{if(!ct.IsCancellationRequested && received==0)LiveLabel.Text="直播中 · "+text;};
                 chat=wire.Run(room,ct);
             }
             else _=Extras(aid,cid,ct);
@@ -293,7 +298,7 @@ namespace Voyage
                 await Guard(async()=>{
                     // Live messages come back through the chat connection; a video only shows them after a reload.
                     if(live)await api.Say(room,text,media.Token);
-                    else {await api.Danmaku(aid,cid,Player.Position.TotalSeconds,text,media.Token);barrage.Receive(text);}
+                    else {await api.Danmaku(aid,cid,Player.Position.TotalSeconds,text,media.Token);barrage.Receive(new Cue{Text=text});}
                     box.Text="";sent=true;Toast("弹幕已发送");
                 });
             }

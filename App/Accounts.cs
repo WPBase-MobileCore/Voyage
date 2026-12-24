@@ -12,7 +12,13 @@ namespace Voyage
 {
     public sealed partial class MainPage
     {
-        const string Resource="WPBase.Voyage.Bili";
+        const string Resource="WPBase.Voyage.Bili",TokenResource="WPBase.Voyage.App";
+        // Accounts signed in before 1.4.1 have no token until they scan again.
+        string Token(string account)
+        {
+            try {var c=vault.Retrieve(TokenResource,account);c.RetrievePassword();return c.Password;}
+            catch(Exception){return "";}
+        }
         PasswordVault vault=new PasswordVault();
         bool switching;
         CancellationTokenSource login,identity;
@@ -26,7 +32,7 @@ namespace Voyage
                 if(current!="")
                 {
                     var c=vault.Retrieve(Resource,current);c.RetrievePassword();
-                    api.Dispose();api=new Bili(c.Password);
+                    api.Dispose();api=new Bili(c.Password){AccessToken=Token(current)};
                 }
             }
             catch {settings.Remove("active");}
@@ -63,7 +69,7 @@ namespace Voyage
         {
             Bili next;
             if(id=="游客")next=new Bili();
-            else {var c=vault.Retrieve(Resource,id);c.RetrievePassword();next=new Bili(c.Password);}
+            else {var c=vault.Retrieve(Resource,id);c.RetrievePassword();next=new Bili(c.Password){AccessToken=Token(id)};}
             page.Cancel();await StopMedia();
             api.Dispose();api=next;settings["active"]=api.Account;
             _=Identify(api);_=RefreshTile();
@@ -104,7 +110,9 @@ namespace Voyage
             if(api.Account=="")return;
             var d=new Windows.UI.Xaml.Controls.ContentDialog {Title="从本机移除 "+api.Account+"？",PrimaryButtonText="移除",SecondaryButtonText="取消"};
             if(await d.ShowAsync()!=Windows.UI.Xaml.Controls.ContentDialogResult.Primary)return;
-            await Guard(async()=>{vault.Remove(vault.Retrieve(Resource,api.Account));await Switch("游客");});
+            await Guard(async()=>{vault.Remove(vault.Retrieve(Resource,api.Account));
+                if(api.AccessToken!="")vault.Remove(vault.Retrieve(TokenResource,api.Account));
+                await Switch("游客");});
         }
         async void Login(object sender,RoutedEventArgs e)
         {
@@ -118,7 +126,7 @@ namespace Voyage
                     guest.RestoreDevice(settings["device"] as string);
                     await guest.Device(ct);
                     LoginState.Text="正在获取登录码…";
-                    var q=await guest.Qr(ct);
+                    var q=await guest.LoginCode(ct);
                     using(var gen=new QRCodeGenerator())
                     using(var matrix=gen.CreateQrCode((string)q["url"],QRCodeGenerator.ECCLevel.M))
                     using(var png=new PngByteQRCode(matrix))
@@ -132,15 +140,15 @@ namespace Voyage
                     while(!ct.IsCancellationRequested)
                     {
                         await Task.Delay(2500,ct);
-                        var state=await guest.Poll((string)q["qrcode_key"],ct);
+                        int code=await guest.LoginState((string)q["auth_code"],ct);
                         ct.ThrowIfCancellationRequested();
-                        int code=(int)state["code"];
-                        if(code==86101)continue;
+                        if(code==86039)continue;
                         if(code==86090){LoginState.Text="请在手机上确认";continue;}
                         if(code!=0){LoginState.Text="登录码已失效，请重新扫码";QR.Visibility=Off;break;}
                         var me=await guest.Me(ct);
                         if(guest.Account=="" || guest.Account!=Field(me,"mid"))throw new Fault(Failure.Auth,"会话校验失败");
                         vault.Add(new PasswordCredential(Resource,guest.Account,guest.Session));
+                        vault.Add(new PasswordCredential(TokenResource,guest.Account,guest.AccessToken));
                         await Switch(guest.Account);break;
                     }
                 }

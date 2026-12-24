@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
 
 namespace Voyage
 {
@@ -23,7 +25,7 @@ namespace Voyage
                 detail.Restart=()=>Begin(a,c,episode,0);
                 detail.Tools=()=>{
                     Link("点赞",()=>Change("点赞",()=>api.Like(a,page.Token)),Tally(info.SelectToken("stat.like"),"点赞"));
-                    Link("投币",()=>Change("投币",()=>api.Coin(a,page.Token)),Tally(info.SelectToken("stat.coin"),"投币"));
+                    Link("投币",()=>GiveCoins(a,(int?)info["copyright"]==2?1:2),Tally(info.SelectToken("stat.coin"),"投币"));
                     Link("收藏",()=>Folders(a),Tally(info.SelectToken("stat.favorite"),"收藏"));
                     Link("稍后再看",()=>Change("稍后再看",()=>api.Later(a,page.Token)));
                     Link("关注",()=>Change("关注",()=>api.Follow(owner,page.Token)));
@@ -44,6 +46,25 @@ namespace Voyage
                 if(about!="" && about!="-")view.Rows.Add(new Entry{Kind=EntryKind.Text,Title=about});
                 await detail.Restart();
             },watch:true);
+        }
+        async Task GiveCoins(long video,int limit)
+        {
+            if(api.Account==""){Toast("登录后才能投币");return;}
+            int given=await api.Coined(video,page.Token);
+            if(given>=limit){Toast(limit==1?"已经投过了，转载视频最多投 1 枚":"已经投满 2 枚");return;}
+            var one=new RadioButton{Content="1 枚",GroupName="coins",IsChecked=true};
+            var two=new RadioButton{Content="2 枚",GroupName="coins",IsEnabled=limit-given>=2};
+            var like=new CheckBox{Content="同时点赞",IsChecked=true};
+            var body=new StackPanel{Margin=new Thickness(0,12,0,0)};
+            body.Children.Add(new TextBlock{Text=Heading.Text,TextWrapping=TextWrapping.Wrap,MaxLines=2,TextTrimming=TextTrimming.CharacterEllipsis,Opacity=.7,Margin=new Thickness(0,0,0,8)});
+            body.Children.Add(one);body.Children.Add(two);body.Children.Add(like);
+            if(!two.IsEnabled)
+                body.Children.Add(new TextBlock{Text=limit==1?"转载视频最多投 1 枚":"已经投过 1 枚",FontSize=12,Opacity=.6});
+            var dialog=new ContentDialog{Title="给视频投币",Content=body,PrimaryButtonText="投币",SecondaryButtonText="取消"};
+            if(await dialog.ShowAsync()!=ContentDialogResult.Primary)return;
+            int count=two.IsChecked==true?2:1;
+            await api.Coin(video,count,like.IsChecked==true,page.Token);
+            Toast("已投 "+count+" 枚硬币");
         }
         static string Tally(JToken value,string none)
         {
