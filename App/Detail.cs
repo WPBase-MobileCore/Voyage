@@ -10,12 +10,23 @@ namespace Voyage
 {
     public sealed partial class MainPage
     {
-        internal async Task Video(string id,long episode=0,long part=0)
+        internal async Task Video(string id,long episode=0,long part=0,int selectedPage=0)
         {
             await Browse("视频",async(n,ct)=>{
                 var info=await api.View(id,ct);
                 ct.ThrowIfCancellationRequested();
                 long a=(long)info["aid"],c=part==0?(long)info["cid"]:part,owner=(long)info["owner"]["mid"];
+                var bvid=Field(info,"bvid");
+                var partTitle="正片";
+                int pageNo=1;
+                if(selectedPage>0){
+                    var selected=(info["pages"] as JArray)?.FirstOrDefault(x=>(int?)x["page"]==selectedPage);
+                    if(selected==null){Toast("分集已失效");return;}
+                    c=(long)selected["cid"];
+                }
+                foreach(var pageInfo in (info["pages"] as JArray??new JArray()))
+                    if((long?)pageInfo["cid"]==c){ pageNo=(int?)pageInfo["page"]??1;partTitle=Clean(Field(pageInfo,"part")); break; }
+                CurrentVideoShare=VideoShare.Create(Clean((string)info["title"]),bvid,a,pageNo,partTitle,episode,Field(info,"pic"));
                 var detail=view;
                 detail.VideoId=a;
                 detail.Name=Clean((string)info["title"]);
@@ -29,6 +40,9 @@ namespace Voyage
                     Link("收藏",()=>Folders(a),Tally(info.SelectToken("stat.favorite"),"收藏"));
                     Link("稍后再看",()=>Change("稍后再看",()=>api.Later(a,page.Token)));
                     Link("关注",()=>Change("关注",()=>api.Follow(owner,page.Token)));
+                    Link("分享",()=>ShareVideoAsync(CurrentVideoShare,false));
+                    Link("链接",()=>CopyVideoLinkAsync(CurrentVideoShare));
+                    Link("Social",()=>ShareVideoAsync(CurrentVideoShare,true));Link("观看状态",ConfigureWatching);
                 };
                 detail.Tools();
                 Add(Field(info,"owner.name"),"UP 主",()=>User(owner),Field(info,"owner.face"),"UP");
@@ -38,6 +52,7 @@ namespace Voyage
                     {
                         long key=(long)p["cid"];
                         Add("P"+p["page"]+"   "+p["part"],Clock((double)p["duration"]),async()=>{
+                            CurrentVideoShare=VideoShare.Create(detail.Name,bvid,a,(int)p["page"],Clean(Field(p,"part")),episode,Field(info,"pic"));
                             detail.Restart=()=>Begin(a,key,episode,0);
                             await detail.Restart();
                         });
@@ -82,6 +97,14 @@ namespace Voyage
             long real=(long)init["room_id"];
             var info=await api.Room(real,ct);ct.ThrowIfCancellationRequested();
             view.Name=Clean(Field(info,"title"));ShowHeading();
+            CurrentVideoShare=VideoShare.Live(view.Name,real,Field(info,"user_cover","keyframe"));
+            view.Tools=()=>{
+                Link("分享",()=>ShareVideoAsync(CurrentVideoShare,false));
+                Link("链接",()=>CopyVideoLinkAsync(CurrentVideoShare));
+                Link("Social",()=>ShareVideoAsync(CurrentVideoShare,true));
+                Link("观看状态",ConfigureWatching);
+            };
+            view.Tools();
             Add(Field(info,"area_name")+" · 房间 "+real,Field(info,"online")+" 人气",()=>User((long)info["uid"]),Field(info,"user_cover","keyframe"),"直播");
             if((int)init["live_status"]!=1){Add("主播暂未开播","");return;}
             view.Restart=()=>Begin(0,0,0,real);

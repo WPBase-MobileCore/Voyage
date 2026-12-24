@@ -52,7 +52,7 @@ namespace Voyage
                 Note(null);
                 Layout();SlideStage();
             };
-            Player.CurrentStateChanged+=(s,e)=>{if(Playing)Rate();ShowState();};
+            Player.CurrentStateChanged+=(s,e)=>{if(Playing){Rate();ReportWatching("active");}else if(Player.CurrentState==MediaElementState.Paused)ReportWatching("paused");ShowState();};
             Player.MediaFailed+=async(s,e)=>{
                 if(media.IsCancellationRequested || Stage.Visibility!=On)return;
                 await Guard(()=>Recover((source as DashSource)?.Error??e.ErrorMessage));
@@ -60,7 +60,7 @@ namespace Voyage
             Player.MediaEnded+=async(s,e)=>{
                 if(live)await Guard(()=>Recover("直播流结束"));
                 else if(looping)await Guard(()=>Restart(0));
-                else {ended=true;settings.Remove(positionKey);clock.Stop();barrage.Sync(0,1,false);barrage.Clear();ShowState();Reveal();}
+                else {ReportWatching("ended");ended=true;settings.Remove(positionKey);clock.Stop();barrage.Sync(0,1,false);barrage.Clear();ShowState();Reveal();}
             };
             clock.Tick+=Tick;
             Application.Current.Suspending+=(s,e)=>Remember();
@@ -128,7 +128,7 @@ namespace Voyage
         async void Retry(object sender,RoutedEventArgs e)=>await Guard(()=>Restart());
         async Task StopMedia()
         {
-            Remember();clock.Stop();generation++;recovering=false;media.Cancel();attempt?.Cancel();
+            watchSource=null;ReportWatching("ended");Remember();clock.Stop();generation++;recovering=false;media.Cancel();attempt?.Cancel();
             LeaveStage();
             Stage.Visibility=Off;Composer.Visibility=Off;
             Player.Source=null;source?.Dispose();source=null;plans.Clear();
@@ -144,7 +144,7 @@ namespace Voyage
             await StopMedia();
             media=new CancellationTokenSource();
             var ct=media.Token;
-            aid=video;cid=part;ep=episode;room=channel;
+            aid=video;cid=part;ep=episode;room=channel;watchSource=CurrentVideoShare;
             quality=(int)Setting(live?"liveQuality":"videoQuality",live?1:2);
             Seek.Value=0;Elapsed.Text=Total.Text=Clock(0);
             Timeline.Visibility=live?Off:On;LiveLabel.Visibility=live?On:Off;LiveLabel.Text="直播中";

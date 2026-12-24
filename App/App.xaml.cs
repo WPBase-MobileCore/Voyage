@@ -12,6 +12,14 @@ namespace Voyage
             catch(System.Exception ex) { Report(ex); }
             Window.Current.Activate();
         }
+        protected override async void OnActivated(IActivatedEventArgs e)
+        {
+            if(!(e is ProtocolActivatedEventArgs p))return;
+            var page=Window.Current.Content as MainPage;
+            if(page==null) Window.Current.Content=page=new MainPage();
+            Window.Current.Activate();
+            await page.Guard(()=>page.OpenVoyage(p.Uri));
+        }
         static async void Report(System.Exception ex)
         {
             Window.Current.Content = new Windows.UI.Xaml.Controls.TextBlock {Text=ex.Message};

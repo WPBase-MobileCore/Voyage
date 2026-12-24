@@ -12,6 +12,9 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Core;
+using Windows.Foundation;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Streams;
 
 namespace Voyage
 {
@@ -39,13 +42,16 @@ namespace Voyage
         }
         readonly Stack<Listing> history=new Stack<Listing>();
         Listing view;
+        internal VideoShare CurrentVideoShare { get; private set; }
+        internal WatchingVideo Watching { get; private set; }
+        TypedEventHandler<DataTransferManager, DataRequestedEventArgs> videoShareHandler;
         bool commentsLoaded, relatedLoaded;
         public MainPage()
         {
             InitializeComponent();
             bubbleTimer.Tick+=(s,e)=>{bubbleTimer.Stop();Bubble.Visibility=Off;};
             InitAccounts();
-            InitPlayback();
+            InitPlayback();InitWatching();
             InitNavigation();
             SystemNavigationManager.GetForCurrentView().BackRequested+=(s,e)=>{
                 if(Viewer.Visibility==On || full || Prefs.Visibility==On || DrawerOpen || view!=null || current!=Home){e.Handled=true;GoBack(null,null);}
@@ -96,8 +102,57 @@ namespace Voyage
             Actions.Children.Add(btn);
             btn.Click+=async(o,e)=>{btn.IsEnabled=false;try{await Guard(run);}finally{btn.IsEnabled=true;}};
         }
+
+        internal async Task ShareVideoAsync(VideoShare share, bool social)
+        {
+            if (share == null) return;
+            string envelope=null;
+            if(social && settings["watch.login"] as bool? == true){
+                using(var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(8)))
+                    try{envelope=await MegaApp.Sdk.Uwp.CardDraft.CreateAsync(this.social,share.Card,timeout.Token);}
+                    catch{Toast("无法保存私有分享草稿，将使用本地卡片");}
+            }
+            var manager = DataTransferManager.GetForCurrentView();
+            if (videoShareHandler != null) manager.DataRequested -= videoShareHandler;
+            videoShareHandler = (sender, args) =>
+            {
+                args.Request.Data.Properties.Title = share.Summary;
+                args.Request.Data.SetText(social ? share.Card : share.Summary + "\n" + share.Url);
+                args.Request.Data.SetWebLink(new Uri(share.Url));
+                if(envelope!=null)args.Request.Data.SetData(MegaApp.Sdk.Uwp.MegaSystemShare.CustomFormat,envelope);
+                else if (social) args.Request.Data.SetData(MegaApp.Sdk.Uwp.PortableCard.Format, share.Card);
+                manager.DataRequested -= videoShareHandler;
+                videoShareHandler = null;
+            };
+            manager.DataRequested += videoShareHandler;
+            DataTransferManager.ShowShareUI();
+            await Task.CompletedTask;
+        }
+
+        internal Task CopyVideoLinkAsync(VideoShare share)
+        {
+            if (share == null) return Task.CompletedTask;
+            var data = new DataPackage();
+            data.SetText(share.Url);
+            Clipboard.SetContent(data);
+            Toast("已复制视频链接");
+            return Task.CompletedTask;
+        }
+        internal void SetWatchingVideo(VideoShare share, string state)
+        {
+            Watching = share == null ? null : new WatchingVideo
+            {
+                Title = share.Title,
+                Part = share.Part,
+                Url = share.Url,
+                State = state,
+                UpdatedAt = DateTimeOffset.UtcNow
+            };
+            settings.Remove("Voyage.WatchingVideo.v1");
+        }
         static readonly Dictionary<string,string> ActionIcons=new Dictionary<string,string>{
-            {"点赞","\uE8E1"},{"收藏","\uE734"},{"稍后再看","\uE823"},{"关注","\uE8FA"},{"动态","\uE8F2"}
+            {"点赞","\uE8E1"},{"收藏","\uE734"},{"稍后再看","\uE823"},{"关注","\uE8FA"},{"动态","\uE8F2"},
+            {"观看状态","\uE7B3"},{"分享","\uE72D"},{"链接","\uE71B"},{"Social","\uE8F2"}
         };
         static string Clean(string s)=>WebUtility.HtmlDecode(Regex.Replace(s??"","<[^>]*>","")).Trim();
         internal static string Field(JToken row,params string[] keys)
@@ -403,5 +458,14 @@ namespace Voyage
         {
             await call();Toast(label=="稍后再看"?"已加入稍后再看":label+"成功");
         }
+    }
+
+    internal sealed class WatchingVideo
+    {
+        internal string Title { get; set; }
+        internal string Part { get; set; }
+        internal string Url { get; set; }
+        internal string State { get; set; }
+        internal DateTimeOffset UpdatedAt { get; set; }
     }
 }

@@ -35,6 +35,7 @@
     <AppxManifest Include="Package.appxmanifest" />
     <Content Include="Assets\*.png" />
     <Compile Include="*.cs" />
+    <ProjectReference Include="..\MobileCoreSDK\MegaApp.Sdk.Uwp.csproj"><Project>{6F2D9B34-7C2A-4E19-9D6B-8A1F5C3E7D42}</Project><Name>MegaApp.Sdk.Uwp</Name></ProjectReference>
     <Compile Include="..\Background\TileFeed.cs"><Link>TileFeed.cs</Link></Compile>
     <ProjectReference Include="..\Background\Voyage.Background.csproj"><Project>{5B0F6C6E-3D0B-4B52-9F0E-6A4C1D7E2B19}</Project><Name>Voyage.Background</Name></ProjectReference>
     <Compile Remove="Smoke.cs" Condition="'$(Configuration)'!='Debug'"/>

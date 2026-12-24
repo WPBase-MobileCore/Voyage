@@ -12,6 +12,7 @@
     <uap:SplashScreen Image="Assets\BilibiliSplash.png" BackgroundColor="#102635"/>
    </uap:VisualElements>
    <Extensions>
+    <uap:Extension Category="windows.protocol"><uap:Protocol Name="voyage"/></uap:Extension>
     <Extension Category="windows.backgroundTasks" EntryPoint="Voyage.Background.TileTask"><BackgroundTasks><Task Type="timer"/></BackgroundTasks></Extension>
    </Extensions>
   </Application>
