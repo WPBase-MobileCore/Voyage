@@ -16,13 +16,13 @@ concurrency:
 jobs:
   uwp:
     name: Unsigned UWP packages
-    uses: WPBase-MobileCore/.github/.github/workflows/uwp-ci.yml@d1de92fed7adb660e4b9ef229e7feec058db7f8f
+    uses: WPBase-MobileCore/.github/.github/workflows/uwp-ci.yml@4938034de43775650eeb49aa954977c270b7af61
     with:
       project: App/Voyage.csproj
       expected-min-version: 10.0.10240.0
       architectures: '["ARM", "x86", "x64"]'
       target-sdk: 10.0.19041.0
       test-command: 'dotnet run --project Tests/Probe.csproj -c Release -- checks'
-      build-script: scripts/Build.ps1
-      build-script-args: '["-Architecture", "{arch}", "-Configuration", "{configuration}", "-MSBuild", "{msbuild}", "-KeepIntermediate"]'
+      build-script: scripts/Build-CI.ps1
+      build-script-args: '{"Architecture":"{arch}","Configuration":"{configuration}","MSBuild":"{msbuild}","TargetSdk":"{target-sdk}"}'
       artifact-name: voyage
