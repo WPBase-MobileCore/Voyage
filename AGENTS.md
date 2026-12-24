@@ -14,6 +14,7 @@
 - 清单最低系统版本：`10.0.10240.0`。
 - 本地测试或编译检查：`dotnet run --project Tests/Probe.csproj -c Release -- checks`。
 - CI 使用项目现有 `scripts/Build.ps1`，按 ARM、x86、x64 分别构建 Release 包；`Tests/Probe.csproj -- checks` 在独立 job 运行，包含真实公开接口请求，失败时需区分网络波动与业务缺陷，不阻塞包构建 job。
+- `Build-CI.ps1` 仅在构建进程设置 `TargetPlatformVersion` 环境属性，使默认 15063 的 MobileCoreSDK 与 runner 已安装 SDK 对齐；不修改工程文件。
 
 Windows 构建需要带 UWP 工作负载的 MSBuild、对应 Windows SDK 和 PowerShell。不要在没有真机证据时把桌面调试结果写成手机验收结论。
 

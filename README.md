@@ -69,6 +69,7 @@ Build.ps1 默认顺序构建并移除本项目当前架构的 Release 中间产�
 - 支持范围：Windows 10 10.0.10240.0 及以上；Windows 10 Mobile 真机尚未完成验收。
 - CI 架构：ARM、x86、x64；最低系统版本以 `Package.appxmanifest` 为准。
 - CI 使用项目现有 `scripts/Build.ps1`，按 ARM、x86、x64 分别构建 Release 包；`Tests/Probe.csproj -- checks` 在独立 job 运行，包含真实公开接口请求，失败时需区分网络波动与业务缺陷，不阻塞包构建 job。
+- `Build-CI.ps1` 仅在构建进程设置 `TargetPlatformVersion` 环境属性，使默认 15063 的 MobileCoreSDK 与 runner 已安装 SDK 对齐；不修改工程文件。
 - CI 只构建未签名包，不调用 `Sign-Test.ps1` 或 `Sign-MobileCore.ps1`，不创建临时证书，也不读取生产证书。正式签名仍由维护者在本地受控环境执行。
 - 发布入口：[GitHub Releases](https://github.com/WPBase-MobileCore/Voyage/releases)；问题与讨论：[Issues](https://github.com/WPBase-MobileCore/Voyage/issues)。
 - 贡献前请阅读 [CONTRIBUTING](CONTRIBUTING.md)、[AGENTS](AGENTS.md) 和 [CHANGELOG](CHANGELOG.md)。

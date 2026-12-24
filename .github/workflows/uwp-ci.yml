@@ -32,7 +32,7 @@ jobs:
 
   uwp:
     name: Unsigned UWP packages
-    uses: WPBase-MobileCore/.github/.github/workflows/uwp-ci.yml@d14a4a78a5b37c51c4b8a3d7e8a5005936ad927a
+    uses: WPBase-MobileCore/.github/.github/workflows/uwp-ci.yml@36327ee26902137ad9198056e95c49dede39d95e
     with:
       project: App/Voyage.csproj
       expected-min-version: 10.0.10240.0

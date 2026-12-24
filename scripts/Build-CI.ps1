@@ -8,6 +8,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $build = Join-Path $PSScriptRoot 'Build.ps1'
-& $build -Architecture $Architecture -Configuration $Configuration -MSBuild $MSBuild -KeepIntermediate
-if ($LASTEXITCODE -ne 0) { throw "Build failed for $Architecture" }
+$previousTargetSdk = $env:TargetPlatformVersion
+try {
+    # MobileCoreSDK defaults to 15063 unless MSBuild receives the runner SDK. Align
+    # referenced projects with the app's installed SDK without editing project files.
+    $env:TargetPlatformVersion = $TargetSdk
+    & $build -Architecture $Architecture -Configuration $Configuration -MSBuild $MSBuild -KeepIntermediate
+    if ($LASTEXITCODE -ne 0) { throw "Build failed for $Architecture" }
+} finally {
+    $env:TargetPlatformVersion = $previousTargetSdk
+}
 Write-Host "CI wrapper verified $Architecture $Configuration with target SDK $TargetSdk."
