@@ -13,3 +13,12 @@ BundleArtifacts/
 artifacts/
 .vs/
 *.log
+
+# Local development and governance tooling
+.dsh/
+.local/
+coverage/
+TestResults/
+*.p7x
+*.appxsignature
+*.tsbuildinfo

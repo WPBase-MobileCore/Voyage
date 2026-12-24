@@ -1,0 +1,70 @@
+name: 缺陷报告
+description: 报告可复现的构建、运行或打包问题。
+title: '[Bug] '
+labels: [bug]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题摘要
+      description: 用一句话说明实际故障。
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本与提交 SHA
+      placeholder: 例如 1.0.0.0 / abc1234
+    validations:
+      required: true
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: 架构
+      options:
+        - ARM
+        - x86
+        - x64
+        - 不适用 / 未知
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 版本与 Build
+      placeholder: 例如 Windows 10 Mobile 10.0.15254.0
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 使用合成数据或专用开发账号，勿包含真实凭据。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏日志或 Actions 链接
+      description: 粘贴前删除令牌、Cookie、路径中的用户名和真实用户资料。
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已搜索现有 issue。
+          required: true
+        - label: 我没有提交私钥、令牌或真实用户数据。
+          required: true

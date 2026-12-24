@@ -1,0 +1,30 @@
+name: 功能建议
+description: 提出符合项目目标的新功能或改进。
+title: '[Feature] '
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 说明使用场景和当前限制。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案与兼容性影响
+      description: 尤其是 Windows 10 Mobile、最低系统版本、包身份和发布者兼容性。
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已搜索现有 issue，并确认这不是文档已说明的已知限制。
+          required: true

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全漏洞（私密报告）
+    url: https://github.com/WPBase-MobileCore/Voyage/security/advisories/new
+    about: 请勿在公开 issue 中提交密钥、私钥、真实账号或未脱敏诊断。
