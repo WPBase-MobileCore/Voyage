@@ -1,0 +1,44 @@
+name: UWP CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uwp-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe-tests:
+    name: Probe protocol and live checks
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run Probe checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project Tests/Probe.csproj -c Release -- checks
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  uwp:
+    name: Unsigned UWP packages
+    uses: WPBase-MobileCore/.github/.github/workflows/uwp-ci.yml@8ac6966b172b4ca31c871203d3567fe861ccb272
+    with:
+      project: App/Voyage.csproj
+      expected-min-version: 10.0.10240.0
+      architectures: '["ARM", "x86", "x64"]'
+      target-sdk: 10.0.19041.0
+      test-command: 'dotnet build Tests/Probe.csproj -c Release'
+      build-script: scripts/Build-CI.ps1
+      build-script-args: '{"Architecture":"{arch}","Configuration":"{configuration}","MSBuild":"{msbuild}","TargetSdk":"{target-sdk}"}'
+      artifact-name: voyage

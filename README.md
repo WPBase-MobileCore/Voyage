@@ -1,5 +1,10 @@
 # bilibili re:uwp
 
+[![UWP CI](https://github.com/WPBase-MobileCore/Voyage/actions/workflows/uwp-ci.yml/badge.svg)](https://github.com/WPBase-MobileCore/Voyage/actions/workflows/uwp-ci.yml)
+[![Issues](https://img.shields.io/github/issues/WPBase-MobileCore/Voyage.svg)](https://github.com/WPBase-MobileCore/Voyage/issues)
+[![Latest release](https://img.shields.io/github/v/release/WPBase-MobileCore/Voyage.svg)](https://github.com/WPBase-MobileCore/Voyage/releases)
+
+
 WPBase 独立维护的原生哔哩哔哩第三方客户端。C#、UWP、XAML，最低平台 10.0.10240.0。无 WebView。没有引用 2233 安装包、私有模块或官方客户端资源。
 
 ## 试用
@@ -58,3 +63,19 @@ Build.ps1 默认顺序构建并移除本项目当前架构的 Release 中间产�
 - [App](App/) 是原生 UWP 宿主。MainPage 负责频道、检索、历史栈和分页，Detail 组织播放详情、图文与动态，Accounts 负责二维码与凭据保管库，Playback 负责恢复、切换和续播，Controls 负责播放页布局、全屏、旋转和手势，Photos 负责看大图，DashSource/LiveSource 对接系统媒体框架，Barrage 用 Win2D 绘制。
 - [Background](Background/) 是磁贴后台任务的 WinRT 组件。TileFeed 负责取数和绘制，同时编译进应用。
 - [Reports](Reports/) 收录参考实现审阅、实测记录、限制及可重放命令。有关原作者及第三方依赖见 [来源记录](Reports/调研.md)。
+
+## 持续集成、贡献与安全
+
+- 支持范围：Windows 10 10.0.10240.0 及以上；Windows 10 Mobile 真机尚未完成验收。
+- CI 架构：ARM、x86、x64；最低系统版本以 `Package.appxmanifest` 为准。
+- CI 使用项目现有 `scripts/Build.ps1`，按 ARM、x86、x64 分别构建 Release 包；`Tests/Probe.csproj -- checks` 在独立 job 运行，包含真实公开接口请求，失败时需区分网络波动与业务缺陷，不阻塞包构建 job。
+- `Build-CI.ps1` 仅在构建进程设置 `TargetPlatformVersion` 环境属性，使默认 15063 的 MobileCoreSDK 与 runner 已安装 SDK 对齐；不修改工程文件。
+- CI 只构建未签名包，不调用 `Sign-Test.ps1` 或 `Sign-MobileCore.ps1`，不创建临时证书，也不读取生产证书。正式签名仍由维护者在本地受控环境执行。
+- 发布入口：[GitHub Releases](https://github.com/WPBase-MobileCore/Voyage/releases)；问题与讨论：[Issues](https://github.com/WPBase-MobileCore/Voyage/issues)。
+- 贡献前请阅读 [CONTRIBUTING](CONTRIBUTING.md)、[AGENTS](AGENTS.md) 和 [CHANGELOG](CHANGELOG.md)。
+- 安全漏洞请按 [SECURITY](SECURITY.md) 私下报告，不要在公开 issue 中提交凭据或真实用户数据。
+- 代码所有者：[@Jimmyxiao2009](https://github.com/Jimmyxiao2009)。
+
+## 许可状态
+
+仓库当前未包含 `LICENSE` 文件，GitHub 也未识别到仓库级许可证；因此不要将本项目源码默认视为 MIT 或其他已授予许可。维护者需要在发布和再分发前明确仓库许可。第三方依赖、二进制、素材和商标仍按各自条款处理。
