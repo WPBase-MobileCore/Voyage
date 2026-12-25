@@ -79,7 +79,7 @@ namespace Voyage
         internal async void Settings(object sender,RoutedEventArgs e)
         {
             if(DrawerOpen)Shell.IsPaneOpen=false;
-            Prefs.Visibility=On;ShowTileState();
+            SocialPrefs.Visibility=Off;PrefsHome.Visibility=On;Prefs.Visibility=On;ShowTileState();
             identity?.Cancel();identity=new CancellationTokenSource();
             var ct=identity.Token;
             MyPhoto.ImageSource=null;
@@ -97,9 +97,31 @@ namespace Voyage
             catch(OperationCanceledException){}
             catch(Exception){if(!ct.IsCancellationRequested)LoginState.Text="资料暂不可用 · 点按查看个人主页";}
         }
+        void ShowSocialAccountPage()
+        {
+            Prefs.Visibility=On;PrefsHome.Visibility=Off;SocialPrefs.Visibility=On;
+        }
+        void CloseSocialAccountPage()
+        {
+            SocialPrefs.Visibility=Off;PrefsHome.Visibility=On;
+        }
+        async void OpenSocialAccount(object sender,RoutedEventArgs e)
+        {
+            ShowSocialAccountPage();
+            await RefreshSocialAccountAsync();
+        }
+        async void RefreshSocialAccount(object sender,RoutedEventArgs e)=>await RefreshSocialAccountAsync();
+        async Task RefreshSocialAccountAsync()
+        {
+            if(!SocialRefreshButton.IsEnabled)return;
+            SocialRefreshButton.IsEnabled=false;
+            try { await TryRestoreSocialAsync(); }
+            finally { SocialRefreshButton.IsEnabled=true; }
+        }
         void CloseSettings()
         {
-            identity?.Cancel();login?.Cancel();QR.Source=null;QR.Visibility=Off;Prefs.Visibility=Off;
+            identity?.Cancel();login?.Cancel();QR.Source=null;QR.Visibility=Off;
+            CloseSocialAccountPage();Prefs.Visibility=Off;
         }
         async void MyProfile(object sender,RoutedEventArgs e)
         {

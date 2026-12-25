@@ -230,9 +230,20 @@ namespace Voyage
                     throw new Exception("detail action layout");
                 var shareButton=Actions.Children[4] as Button;
                 var shareMenu=shareButton?.Flyout as MenuFlyout;
-                if(shareMenu==null || shareMenu.Items.Count!=5)
+                if(shareMenu==null || shareMenu.Items.Count!=3)
                     throw new Exception("share menu entries");
                 await FileIO.AppendTextAsync(log,"compact detail actions and owner follow OK\r\n");
+                var playerBeforeSettings=Player;
+                ShowSocialAccountPage();
+                if(Prefs.Visibility!=On || SocialPrefs.Visibility!=On || PrefsHome.Visibility!=Off)
+                    throw new Exception("Social settings page");
+                GoBack(null,null);
+                if(Prefs.Visibility!=On || SocialPrefs.Visibility!=Off || PrefsHome.Visibility!=On)
+                    throw new Exception("Social settings back");
+                GoBack(null,null);
+                if(Prefs.Visibility!=Off || Player!=playerBeforeSettings)
+                    throw new Exception("settings changed active player");
+                await FileIO.AppendTextAsync(log,"Social account page and return OK\r\n");
                 lock(traceLock)
                     if(!compat && (codec!="AVC" || !events.Any(x=>x.Contains("disabled HEVC"))))throw new Exception("decoder fallback");
                 if(soak)

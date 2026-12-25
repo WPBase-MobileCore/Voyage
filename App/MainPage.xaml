@@ -251,7 +251,7 @@
    </Grid>
   </SplitView>
   <Grid x:Name="Prefs" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" Visibility="Collapsed">
-   <ScrollViewer>
+   <ScrollViewer x:Name="PrefsHome">
     <StackPanel Margin="14,14" MaxWidth="550">
      <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
       <Button Style="{StaticResource Link}" Click="GoBack" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;"/></Button>
@@ -281,13 +281,17 @@
       </Button>
      </Grid>
      <Image x:Name="QR" Width="184" Height="184" Visibility="Collapsed" Margin="0,8"/>
-     <TextBlock Text="MobileCore" FontSize="20" Margin="0,16,0,6"/>
-     <TextBlock x:Name="SocialLoginText" Text="正在检查授权…" TextWrapping="Wrap" Opacity=".7"/>
-     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-      <Button x:Name="SocialSignInButton" Content="登录" Click="SocialSignIn"/>
-      <Button x:Name="SocialSignOutButton" Content="退出" Click="SocialSignOut" Visibility="Collapsed" Margin="8,0,0,0"/>
-      <Button Content="观看状态" Click="SocialConfigure" Margin="8,0,0,0"/>
-     </StackPanel>
+     <Button Click="OpenSocialAccount" Style="{StaticResource Link}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" BorderThickness="0" Padding="0,8" Margin="0,14,0,0" AutomationProperties.Name="MobileCore 账户与 Social">
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+       <FontIcon Glyph="&#xE8F2;" FontSize="20" Margin="0,0,14,0" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
+       <StackPanel Grid.Column="1">
+        <TextBlock Text="MobileCore 账户与 Social" FontSize="18" TextWrapping="Wrap"/>
+        <TextBlock x:Name="SocialAccountSummary" Text="正在检查授权…" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" FontSize="13" Opacity=".7" Margin="0,3,0,0"/>
+       </StackPanel>
+       <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="15" Margin="10,0,0,0" Opacity=".6"/>
+      </Grid>
+     </Button>
      <StackPanel Orientation="Horizontal" Margin="0,26,0,12">
       <FontIcon Glyph="&#xE80F;" FontSize="18" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
       <TextBlock Text="启动与外观" FontSize="21" Margin="10,0,0,0"/>
@@ -318,6 +322,37 @@
      <Slider Header="密度（最多行数）" x:Name="Density" Minimum="1" Maximum="16"/>
      <TextBox x:Name="Filter" Header="屏蔽词" PlaceholderText="多个词用逗号分隔"/>
      <TextBlock Text="bilibili re:uwp 1.4.1.0  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
+    </StackPanel>
+   </ScrollViewer>
+   <ScrollViewer x:Name="SocialPrefs" Visibility="Collapsed">
+    <StackPanel Margin="16,14" MaxWidth="550">
+     <Grid Margin="0,0,0,20">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Button Style="{StaticResource Link}" Click="GoBack" AutomationProperties.Name="返回设置"><FontIcon Glyph="&#xE72B;" FontSize="20"/></Button>
+      <TextBlock Grid.Column="1" Text="MobileCore 账户" FontWeight="Light" FontSize="27" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
+     </Grid>
+     <Grid Margin="0,0,0,10">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid Width="60" Height="60" Margin="0,0,12,0" VerticalAlignment="Center">
+       <Ellipse Fill="{ThemeResource SystemControlBackgroundAccentBrush}" Opacity=".15"/>
+       <FontIcon Glyph="&#xE77B;" FontSize="26" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
+       <Ellipse><Ellipse.Fill><ImageBrush x:Name="SocialPhoto" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse>
+      </Grid>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+       <TextBlock x:Name="SocialLoginText" Text="正在检查账户…" FontSize="20" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+       <TextBlock x:Name="SocialSessionStatus" Text="正在验证授权" FontSize="13" TextWrapping="Wrap" Opacity=".7" Margin="0,4,0,0"/>
+      </StackPanel>
+     </Grid>
+     <TextBlock x:Name="SocialIdentityText" Visibility="Collapsed" FontSize="12" Opacity=".6" TextWrapping="Wrap" Margin="0,0,0,8"/>
+     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+      <Button x:Name="SocialSignInButton" Content="登录" Click="SocialSignIn" Margin="0,0,8,0"/>
+      <Button x:Name="SocialSignOutButton" Content="退出登录" Click="SocialSignOut" Visibility="Collapsed" Margin="0,0,8,0"/>
+      <Button x:Name="SocialRefreshButton" Content="刷新状态" Click="RefreshSocialAccount"/>
+     </StackPanel>
+     <TextBlock Text="观看状态共享" FontSize="21" Margin="0,28,0,8"/>
+     <TextBlock x:Name="SocialWatchStatus" Text="尚未验证共享权限" TextWrapping="Wrap" FontSize="15"/>
+     <TextBlock Text="仅共享当前观看的视频、番剧或直播状态，不保存观看历史。可见范围由你选择，且受 Social 账户的隐私设置限制。" TextWrapping="Wrap" FontSize="13" Opacity=".65" Margin="0,8,0,10"/>
+     <Button x:Name="SocialConfigureButton" Content="设置可见范围" Click="SocialConfigure" IsEnabled="False" HorizontalAlignment="Left"/>
     </StackPanel>
    </ScrollViewer>
   </Grid>

@@ -27,6 +27,29 @@ namespace Voyage
             string code=ex.Code??"";
             return code=="not_authenticated" || code=="no_refresh_token" || code.IndexOf("invalid_grant",StringComparison.OrdinalIgnoreCase)>=0 || code.IndexOf("AUTH_REFRESH_INVALID",StringComparison.OrdinalIgnoreCase)>=0 || code.IndexOf("AUTH_SESSION_REVOKED",StringComparison.OrdinalIgnoreCase)>=0 || code.IndexOf("CONSENT_REVOKED",StringComparison.OrdinalIgnoreCase)>=0;
         }
+        void ShowSocialLoggedOut()
+        {
+            SocialLoginText.Text="未登录";
+            SocialAccountSummary.Text="未登录 MobileCore";
+            SocialSessionStatus.Text="登录后可管理 Social 共享权限";
+            SocialIdentityText.Text="";SocialIdentityText.Visibility=Off;SocialPhoto.ImageSource=null;
+            SocialSignInButton.Content="登录";SocialSignOutButton.Visibility=Off;
+            SocialConfigureButton.IsEnabled=false;SocialWatchStatus.Text="关闭 · 未登录";
+            watchAuthorized=false;watchAllowedTypes=new string[0];
+            pulse.Stop();liveId=Guid.Empty;reported=null;SetWatchingVideo(null,"ended");
+        }
+        void ShowWatchPrivacy(AppSharing cfg)
+        {
+            if(cfg==null){SocialWatchStatus.Text="暂时无法验证共享权限";return;}
+            var supported=WatchTypes.Where(t=>cfg.Find(t)!=null).Select(t=>cfg.Find(t)).ToArray();
+            if(supported.Length==0){SocialWatchStatus.Text="服务端尚未注册观看状态类型";return;}
+            if(!cfg.Account.ActivitySharingEnabled){SocialWatchStatus.Text="关闭 · Social 账户活动共享未启用";return;}
+            if(!watchAuthorized){SocialWatchStatus.Text="关闭 · 本机未启用观看状态共享";return;}
+            var audiences=supported.Where(t=>t.RealtimeEnabled).Select(t=>t.Audience).Distinct().ToArray();
+            int index=audiences.Length==1?Array.IndexOf(WatchAudiences,audiences[0]):-1;
+            string audience=index==1?"仅自己":index==2?"好友可见":index==3?"公开":"按类型设置";
+            SocialWatchStatus.Text="已开启 · "+audience+(watchAllowedTypes.Length<supported.Length?" · 部分类型":"");
+        }
         async Task<bool> RestoreSocialAsync()
         {
             await socialGate.WaitAsync();
@@ -36,7 +59,12 @@ namespace Voyage
                 if (socialSubject!=null && socialSubject!=user.Subject) { liveId=Guid.Empty;reported=null;pulse.Stop(); }
                 socialSubject=user.Subject;
                 SocialLoginText.Text=string.IsNullOrWhiteSpace(user.DisplayName)?"MobileCore 已登录":user.DisplayName;
+                SocialAccountSummary.Text=SocialLoginText.Text;
+                SocialSessionStatus.Text="已登录 · 授权已验证";
+                SocialIdentityText.Text="账户 ID："+user.Subject;SocialIdentityText.Visibility=On;
+                SocialPhoto.ImageSource=Make("","",null,user.AvatarUrl).Cover;
                 SocialSignInButton.Content="重新授权";SocialSignOutButton.Visibility=On;
+                SocialConfigureButton.IsEnabled=true;
                 try
                 {
                     var cfg=await social.GetAppSharingAsync(CancellationToken.None);
@@ -44,19 +72,30 @@ namespace Voyage
                     watchAuthorized=settings["watch.enabled"] as bool? == true &&
                         (string)settings["watch.subject"]==socialSubject && cfg.Account.ActivitySharingEnabled &&
                         watchAllowedTypes.Length>0;
+                    ShowWatchPrivacy(cfg);
                 }
-                catch { watchAuthorized=false; }
+                catch { watchAuthorized=false;watchAllowedTypes=new string[0];ShowWatchPrivacy(null); }
                 return true;
             }
             catch(OAuthClientException ex) when(NeedsLogin(ex))
             {
-                socialSubject=null;watchAuthorized=false;
-                SocialLoginText.Text="未登录 MobileCore";SocialSignInButton.Content="登录";SocialSignOutButton.Visibility=Off;
+                socialSubject=null;ShowSocialLoggedOut();
                 return false;
             }
             catch(Exception)
             {
-                watchAuthorized=false;SocialLoginText.Text="暂时无法验证 MobileCore 会话，凭据已保留";
+                watchAuthorized=false;watchAllowedTypes=new string[0];
+                if(socialSubject==null)SocialLoginText.Text="账户暂未验证";
+                SocialAccountSummary.Text="账户暂未验证";
+                SocialSessionStatus.Text="暂时无法验证会话，未主动删除本地凭据";
+                SocialConfigureButton.IsEnabled=false;
+                SocialWatchStatus.Text="暂停上报 · 等待授权验证";
+                try
+                {
+                    if(await new DurableTokenStore(VoyageId).LoadAsync()!=null)
+                    {SocialSignInButton.Content="重新授权";SocialSignOutButton.Visibility=On;}
+                }
+                catch(Exception) { }
                 throw;
             }
             finally { socialGate.Release(); }
@@ -72,15 +111,22 @@ namespace Voyage
         }
         async void SocialSignIn(object sender,RoutedEventArgs e)=>await Guard(LaunchSocialAsync);
         async void SocialSignOut(object sender,RoutedEventArgs e)=>await Guard(async()=>{
-            watchAuthorized=false;settings["watch.enabled"]=false;
-            await UpdateWatching("ended",false);
-            try { await social.SignOutAsync(); }
-            finally
+            if(!SocialSignOutButton.IsEnabled || socialDialog)return;
+            SocialSignOutButton.IsEnabled=false;
+            await socialGate.WaitAsync();
+            try
             {
-                pulse.Stop();liveId=Guid.Empty;reported=null;socialSubject=null;
-                settings.Remove("watch.subject");settings.Remove("watch.login");
-                SocialLoginText.Text="未登录 MobileCore";SocialSignInButton.Content="登录";SocialSignOutButton.Visibility=Off;
+                watchAuthorized=false;settings["watch.enabled"]=false;
+                await UpdateWatching("ended",false);
+                try { await social.SignOutAsync(); }
+                finally
+                {
+                    pulse.Stop();liveId=Guid.Empty;reported=null;socialSubject=null;
+                    settings.Remove("watch.subject");settings.Remove("watch.login");settings.Remove("watch.configurePending");
+                    ShowSocialLoggedOut();
+                }
             }
+            finally { socialGate.Release();SocialSignOutButton.IsEnabled=true; }
         });
         async void SocialConfigure(object sender,RoutedEventArgs e)=>await Guard(ConfigureWatching);
         readonly SemaphoreSlim watchGate=new SemaphoreSlim(1);
@@ -115,6 +161,7 @@ namespace Voyage
             var url=uri.AbsoluteUri;
             if(url.StartsWith(ReturnUrl+"?",StringComparison.Ordinal)){
                 await social.CompleteSignInAsync(uri);
+                ShowSocialAccountPage();
                 await RestoreSocialAsync();
                 bool configure=settings["watch.configurePending"] as bool? == true;
                 settings.Remove("watch.configurePending");
@@ -153,15 +200,16 @@ namespace Voyage
                 foreach(var kind in types)
                     cfg=selected==0?await social.UpdateAppSharingAsync(cfg,kind,false,false):
                         await social.UpdateActivityAudienceAsync(cfg,kind,WatchAudiences[selected],true,false);
-                if(selected==0){Toast("已停止上报");return;}
-                if(!cfg.Account.ActivitySharingEnabled){Toast("请先在 Social 隐私设置中开启活动共享");return;}
+                if(selected==0){ShowWatchPrivacy(cfg);Toast("已停止上报");return;}
+                if(!cfg.Account.ActivitySharingEnabled){ShowWatchPrivacy(cfg);Toast("请先在 Social 隐私设置中开启活动共享");return;}
                 settings["watch.enabled"]=true;settings["watch.subject"]=socialSubject;
                 watchAllowedTypes=WatchTypes.Where(t=>cfg.Find(t)?.RealtimeEnabled==true).ToArray();
                 watchAuthorized=watchAllowedTypes.Length>0;
+                ShowWatchPrivacy(cfg);
                 if(Playing)ReportWatching("active");
                 Toast("已设置观看状态");
             }
-            catch(Exception ex){Toast("观看状态设置未完成："+ex.Message);}
+            catch(Exception ex){ShowWatchPrivacy(null);Toast("观看状态设置未完成："+ex.Message);}
             finally { socialDialog=false; }
         }
         async void ReportWatching(string state,bool heartbeat=false){await UpdateWatching(state,heartbeat);}

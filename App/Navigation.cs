@@ -169,7 +169,12 @@ namespace Voyage
         async void GoBack(object sender,RoutedEventArgs e)
         {
             if(Viewer.Visibility==On){ClosePhotos();return;}
-            if(Prefs.Visibility==On){CloseSettings();return;}
+            if(Prefs.Visibility==On)
+            {
+                if(SocialPrefs.Visibility==On)CloseSocialAccountPage();
+                else CloseSettings();
+                return;
+            }
             if(full){Full(null,null);return;}
             if(DrawerOpen){Shell.IsPaneOpen=false;return;}
             await Guard(async()=>{

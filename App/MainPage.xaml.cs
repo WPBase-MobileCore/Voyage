@@ -122,8 +122,6 @@ namespace Voyage
             add("系统分享",()=>ShareVideoAsync(CurrentVideoShare,false));
             add("分享到 Social",()=>ShareVideoAsync(CurrentVideoShare,true));
             add("复制链接",()=>CopyVideoLinkAsync(CurrentVideoShare));
-            menu.Items.Add(new MenuFlyoutSeparator());
-            add("观看状态共享设置",ConfigureWatching);
             Link("分享",null).Flyout=menu;
         }
 
