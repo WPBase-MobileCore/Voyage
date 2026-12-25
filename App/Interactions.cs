@@ -25,11 +25,12 @@ namespace Voyage
             readonly bool guest;
             int? value;
             int version;
-            public PersonalAction(MainPage shell,string name,Func<Task<int>> read,Func<int,Task<int>> write,Func<int,string> label,string display=null)
+            public PersonalAction(MainPage shell,string name,Func<Task<int>> read,Func<int,Task<int>> write,Func<int,string> label,string display=null,Panel host=null)
             {
                 this.shell=shell;this.name=name;this.display=display??name;this.read=read;this.write=write;this.label=label;
                 token=shell.page.Token;guest=shell.api.Account=="";
-                button=shell.Link(this.display,Click,name);
+                // The icon is keyed by the action, never by its numeric count.
+                button=shell.Link(name,Click,this.display,host);
                 if(!guest)_=Refresh();
             }
             public void Show(int state)
@@ -38,7 +39,7 @@ namespace Voyage
                 version++;value=state;
                 string text=state==0?display:label(state);
                 ((TextBlock)((StackPanel)button.Content).Children.Last()).Text=text;
-                Windows.UI.Xaml.Automation.AutomationProperties.SetName(button,text);
+                Windows.UI.Xaml.Automation.AutomationProperties.SetName(button,state==0 && display!=name?name+" "+display:text);
                 if(state>0)button.Foreground=new SolidColorBrush(new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Accent));
                 else button.ClearValue(Control.ForegroundProperty);
             }
@@ -70,19 +71,19 @@ namespace Voyage
                 await Refresh();
             }
         }
-        PersonalAction ToggleLink(string name,string selected,Func<Task<bool>> read,Func<bool,Task<JToken>> change,string display=null)
+        PersonalAction ToggleLink(string name,string selected,Func<Task<bool>> read,Func<bool,Task<JToken>> change,string display=null,Panel host=null)
         {
             return new PersonalAction(this,name,async()=>await read()?1:0,async old=>{
                 await change(old==0);return old==0?1:0;
-            },state=>state==0?name:selected,display);
+            },state=>state==0?name:selected,display,host);
         }
-        void FollowLink(long mid)
+        void FollowLink(long mid,Panel host=null)
         {
             var client=api;var ct=page.Token;
             if(mid>0 && client.Account!=mid.ToString())
-                ToggleLink("关注","已关注",()=>client.Following(mid,ct),on=>client.Follow(mid,ct,on));
+                ToggleLink("关注","已关注",()=>client.Following(mid,ct),on=>client.Follow(mid,ct,on),host:host);
         }
-        void VideoActions(long video,long owner,int limit,string likes,string coins,string favorites)
+        void VideoActions(long video,int limit,string likes,string coins,string favorites)
         {
             var client=api;var ct=page.Token;
             var like=ToggleLink("点赞","已点赞",()=>client.Liked(video,ct),on=>client.Like(video,ct,on),likes);
@@ -92,7 +93,6 @@ namespace Voyage
             new PersonalAction(this,"收藏",async()=>await client.Saved(video,ct)?1:0,
                 before=>ChooseFolder(client,video,before,ct),n=>n>0?"已收藏":"收藏",favorites);
             ToggleLink("稍后再看","已加稍后",()=>client.Queued(video,ct),on=>client.Later(video,ct,on));
-            FollowLink(owner);
         }
         async Task<int> ChooseFolder(Bili client,long video,int before,CancellationToken ct)
         {

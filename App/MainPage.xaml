@@ -184,6 +184,25 @@
            <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
             <StackPanel Orientation="Horizontal" x:Name="Actions"/>
            </ScrollViewer>
+           <Grid x:Name="VideoOwner" Visibility="Collapsed" Margin="0,6,0,10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Button Style="{StaticResource Link}" Click="OpenVideoOwner" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch" Padding="2,4" BorderThickness="0" AutomationProperties.Name="UP 主主页">
+             <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Grid Width="44" Height="44" Margin="0,0,10,0">
+               <Ellipse Fill="{ThemeResource SystemControlBackgroundAccentBrush}" Opacity=".15"/>
+               <FontIcon Glyph="&#xE77B;" FontSize="20" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
+               <Ellipse><Ellipse.Fill><ImageBrush ImageSource="{Binding Face}" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse>
+              </Grid>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+               <TextBlock Text="{Binding Title}" FontSize="15" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+               <TextBlock Text="{Binding Detail}" FontSize="12" Opacity=".6" Margin="0,3,0,0"/>
+              </StackPanel>
+             </Grid>
+            </Button>
+            <StackPanel x:Name="UploaderFollow" Grid.Column="1" VerticalAlignment="Center" Margin="4,0,0,0"/>
+           </Grid>
            <Grid x:Name="Profile" Visibility="Collapsed" Margin="0,0,0,14">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <Grid Margin="0,10,0,14">

@@ -34,7 +34,8 @@ namespace Voyage
             public bool More;
             public Func<int,CancellationToken,Task> Load;
             public ObservableCollection<Entry> Rows=new ObservableCollection<Entry>();
-            public Entry Focus,Person;
+            public Entry Focus,Person,Uploader;
+            public long UploaderId;
             public VideoShare Share;
             public bool Watch;
             public string Facts="",Comments="";
@@ -86,10 +87,11 @@ namespace Voyage
             BubbleText.Text=text;Bubble.Visibility=On;
             bubbleTimer.Stop();bubbleTimer.Start();
         }
-        Button Link(string name,Func<Task> run,string label=null)
+        Button Link(string name,Func<Task> run,string label=null,Panel host=null)
         {
+            bool inline=host!=null;
             var content=new StackPanel();
-            if(name=="投币")
+            if(!inline && name=="投币")
             {
                 var coin=new Grid{Width=20,Height=20,HorizontalAlignment=HorizontalAlignment.Center};
                 var face=new TextBlock{Text="币",FontSize=11,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
@@ -99,13 +101,43 @@ namespace Voyage
                 coin.Children.Add(face);
                 content.Children.Add(coin);
             }
-            else content.Children.Add(new FontIcon{Glyph=ActionIcons[name],FontSize=20});
-            content.Children.Add(new TextBlock{Text=label??name,FontSize=12,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,4,0,0)});
-            var btn=new Button{Content=content,Style=(Style)Resources["Link"],MinWidth=64,Padding=new Thickness(4,7,4,7)};
+            else if(!inline) content.Children.Add(new FontIcon{Glyph=ActionIcons[name],FontSize=20});
+            content.Children.Add(new TextBlock{Text=label??name,FontSize=inline?14:12,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,inline?0:4,0,0)});
+            var btn=new Button{Content=content,Style=(Style)Resources["Link"],MinWidth=inline?72:(view!=null && view.VideoId!=0?56:64),Padding=inline?new Thickness(8,4,8,4):new Thickness(4,7,4,7)};
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(btn,name);
-            Actions.Children.Add(btn);
-            btn.Click+=async(o,e)=>{btn.IsEnabled=false;try{await Guard(run);}finally{btn.IsEnabled=true;}};
+            (host??Actions).Children.Add(btn);
+            if(run!=null)btn.Click+=async(o,e)=>{btn.IsEnabled=false;try{await Guard(run);}finally{btn.IsEnabled=true;}};
             return btn;
+        }
+
+        void ShareMenu()
+        {
+            var token=page.Token;
+            var menu=new MenuFlyout();
+            Action<string,Func<Task>> add=(title,run)=>{
+                var item=new MenuFlyoutItem{Text=title};
+                item.Click+=async(s,e)=>{if(!token.IsCancellationRequested)await Guard(run);};
+                menu.Items.Add(item);
+            };
+            add("系统分享",()=>ShareVideoAsync(CurrentVideoShare,false));
+            add("分享到 Social",()=>ShareVideoAsync(CurrentVideoShare,true));
+            add("复制链接",()=>CopyVideoLinkAsync(CurrentVideoShare));
+            menu.Items.Add(new MenuFlyoutSeparator());
+            add("观看状态共享设置",ConfigureWatching);
+            Link("分享",null).Flyout=menu;
+        }
+
+        void ShowVideoOwner()
+        {
+            UploaderFollow.Children.Clear();
+            VideoOwner.DataContext=view.Uploader;
+            VideoOwner.Visibility=view.Uploader==null?Off:On;
+            if(view.Uploader!=null)FollowLink(view.UploaderId,UploaderFollow);
+        }
+        async void OpenVideoOwner(object sender,RoutedEventArgs e)
+        {
+            long mid=view?.UploaderId??0;
+            if(mid>0)await Guard(()=>User(mid));
         }
 
         internal async Task ShareVideoAsync(VideoShare share, bool social)
@@ -256,6 +288,7 @@ namespace Voyage
             Heading.Text=view.Name;Facts.Text=view.Facts;
             Heading.Visibility=view.Watch?On:Off;
             Facts.Visibility=view.Facts==""?Off:On;
+            ShowVideoOwner();
             StageTitle.Text=view.Name;
             PageTitle.Text=view.Watch?(view.VideoId!=0?"视频":"直播"):view.Name;
         }

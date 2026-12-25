@@ -226,6 +226,13 @@ namespace Voyage
                 await FileIO.AppendTextAsync(log,"window "+ActualWidth+" x "+ActualHeight+"\r\n");
                 await Video("2");
                 await WaitFor(()=>confirmed && Playing && paged && Body.ActualWidth>0);
+                if(Actions.Children.Count!=5 || VideoOwner.Visibility!=On || UploaderFollow.Children.Count!=1)
+                    throw new Exception("detail action layout");
+                var shareButton=Actions.Children[4] as Button;
+                var shareMenu=shareButton?.Flyout as MenuFlyout;
+                if(shareMenu==null || shareMenu.Items.Count!=5)
+                    throw new Exception("share menu entries");
+                await FileIO.AppendTextAsync(log,"compact detail actions and owner follow OK\r\n");
                 lock(traceLock)
                     if(!compat && (codec!="AVC" || !events.Any(x=>x.Contains("disabled HEVC"))))throw new Exception("decoder fallback");
                 if(soak)

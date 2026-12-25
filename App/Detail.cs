@@ -71,17 +71,16 @@ namespace Voyage
                 detail.Name=Clean((string)info["title"]);
                 detail.Facts=Count(info.SelectToken("stat.view"))+" 播放   "+Count(info.SelectToken("stat.danmaku"))+" 弹幕   "+When(info["pubdate"])+"   "+Field(info,"bvid");
                 detail.Comments=Count(info.SelectToken("stat.reply"));
+                detail.Uploader=Make(Field(info,"owner.name"),"UP 主",null,Field(info,"owner.face"),"UP");
+                detail.UploaderId=owner;
                 ShowHeading();ArrangeTabs();
                 detail.Share=CurrentVideoShare;
                 detail.Restart=()=>Begin(a,c,episode,0,pageNo,partTitle,Field(info,"pic"),hint);
                 detail.Tools=()=>{
-                    VideoActions(a,owner,(int?)info["copyright"]==2?1:2,Tally(info.SelectToken("stat.like"),"点赞"),Tally(info.SelectToken("stat.coin"),"投币"),Tally(info.SelectToken("stat.favorite"),"收藏"));
-                    Link("分享",()=>ShareVideoAsync(CurrentVideoShare,false));
-                    Link("链接",()=>CopyVideoLinkAsync(CurrentVideoShare));
-                    Link("Social",()=>ShareVideoAsync(CurrentVideoShare,true));Link("观看状态",ConfigureWatching);
+                    VideoActions(a,(int?)info["copyright"]==2?1:2,Tally(info.SelectToken("stat.like"),"点赞"),Tally(info.SelectToken("stat.coin"),"投币"),Tally(info.SelectToken("stat.favorite"),"收藏"));
+                    ShareMenu();
                 };
                 detail.Tools();
-                Add(Field(info,"owner.name"),"UP 主",()=>User(owner),Field(info,"owner.face"),"UP");
                 var parts=info["pages"] as JArray??new JArray();
                 if(parts.Count>1)
                     foreach(var p in parts)
@@ -138,10 +137,7 @@ namespace Voyage
             view.Name=Clean(Field(info,"title"));ShowHeading();
             view.Share=CurrentVideoShare=VideoShare.Live(view.Name,real,Field(info,"user_cover","keyframe"));
             view.Tools=()=>{
-                Link("分享",()=>ShareVideoAsync(CurrentVideoShare,false));
-                Link("链接",()=>CopyVideoLinkAsync(CurrentVideoShare));
-                Link("Social",()=>ShareVideoAsync(CurrentVideoShare,true));
-                Link("观看状态",ConfigureWatching);
+                ShareMenu();
             };
             view.Tools();
             Add(Field(info,"area_name")+" · 房间 "+real,Field(info,"online")+" 人气",()=>User((long)info["uid"]),Field(info,"user_cover","keyframe"),"直播");
