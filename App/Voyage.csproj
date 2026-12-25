@@ -34,6 +34,7 @@
     <Compile Include="Pages\*.cs" />
     <AppxManifest Include="Package.appxmanifest" />
     <Content Include="Assets\*.png" />
+    <Content Include="..\MobileCoreSDK\LICENSE"><Link>MobileCoreSDK-LICENSE.txt</Link></Content>
     <Compile Include="*.cs" />
     <ProjectReference Include="..\MobileCoreSDK\MegaApp.Sdk.Uwp.csproj"><Project>{6F2D9B34-7C2A-4E19-9D6B-8A1F5C3E7D42}</Project><Name>MegaApp.Sdk.Uwp</Name></ProjectReference>
     <Compile Include="..\Background\TileFeed.cs"><Link>TileFeed.cs</Link></Compile>

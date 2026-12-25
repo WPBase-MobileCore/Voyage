@@ -35,6 +35,7 @@ class Probe
         ct=new CancellationTokenSource(TimeSpan.FromSeconds(110)).Token;
         using(var api=new Bili())
         {
+            if(args.Length>0 && args[0]=="regression"){await Regression.Run(ct);return;}
             if(args.Length>0 && args[0]=="contracts"){Contracts.Check(args[1],args[2]);return;}
             if(args.Length>0 && args[0]=="search-sort")
             {
@@ -253,24 +254,30 @@ class Probe
                     var bytes=await Cdn.Range(Cdn.Urls(rep),0,2600000,ct,Console.WriteLine);
                     var name=System.IO.Path.Combine(path,audio?"sound":"picture");
                     System.IO.File.WriteAllBytes(name+".bin",bytes);
-                    System.IO.File.WriteAllText(name+".json",new JObject {["end"]=end,["width"]=rep["width"],["height"]=rep["height"]}.ToString());
+                    System.IO.File.WriteAllText(name+".json",new JObject {["end"]=end,["codecs"]=rep["codecs"],["width"]=rep["width"],["height"]=rep["height"]}.ToString());
                 }
                 return;
             }
-            if(args.Length>0 && args[0]=="dash")
+            if(args.Length>0 && (args[0]=="dash" || args[0]=="timeline"))
             {
                 var d=await api.Player(2,62131,64,true,ct);
                 foreach(bool audio in new[]{false,true})
                 {
-                    var rep=Cdn.Select(d,audio,64);
+                    var rep=Cdn.Select(d,audio,args[0]=="timeline"?16:64);
                     var urls=Cdn.Urls(rep);
                     if(urls.Count>1) await Cdn.Range(urls.Skip(1).ToList(),0,64,ct,Console.WriteLine);
                     var t=await DashTrack.Open(rep,audio,ct,Console.WriteLine);
                     Console.WriteLine("audio="+audio+" rate="+t.Rate+" channels="+t.Channels+" length="+t.Length);
-                    foreach(int i in new[]{0,1,t.Locate(900000000)})
+                    foreach(int i in args[0]=="timeline"?Enumerable.Range(0,Math.Min(t.Count,8)):new[]{0,1,t.Locate(900000000)})
                     {
                         var samples=await t.Fetch(i,ct,Console.WriteLine);
-                        Console.WriteLine(i+" n="+samples.Count+" key="+samples.Peek().Key+" start="+samples.Min(s=>s.Pts)+" end="+samples.Max(s=>s.Pts+s.Duration));
+                        if(args[0]=="timeline" && audio && samples.Count>400)
+                        {
+                            foreach(var group in samples.GroupBy(x=>x.Duration).OrderByDescending(g=>g.Count()).Take(10))
+                                Console.WriteLine("duration="+group.Key+" first="+group.First().Pts+" last="+group.Last().Pts+" count="+group.Count());
+                            if(samples.Count*1024.0/t.Rate>1.15*(samples.Last().Pts-samples.First().Pts)/10000000.0)throw new Exception("overlapping AAC timeline");
+                        }
+                        Console.WriteLine(i+" index="+t.Position(i)+" n="+samples.Count+" key="+samples.Peek().Key+" start="+samples.Min(s=>s.Pts)+" end="+samples.Max(s=>s.Pts+s.Duration));
                     }
                 }
                 return;

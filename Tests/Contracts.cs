@@ -84,5 +84,9 @@ static class Contracts
         }
         Console.WriteLine(file+" matched references "+checkedCount+" alerts "+alerts.Count);
         foreach(var warning in alerts)Console.WriteLine(warning);
+        var gated=new[]{"Windows.Media.Core.CodecCategory v4","Windows.Media.Core.CodecInfo v4",
+            "Windows.Media.Core.CodecKind v4","Windows.Media.Core.CodecQuery v4",
+            "Windows.Media.Core.MediaStreamSource.set_MaxSupportedPlaybackRate v4"};
+        if(checkedCount==0 || alerts.Except(gated).Any())throw new InvalidDataException("Review post-10240 contracts");
     }
 }

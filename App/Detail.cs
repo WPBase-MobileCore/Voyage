@@ -19,7 +19,46 @@ namespace Voyage
                 var bvid=Field(info,"bvid");
                 var partTitle="正片";
                 int pageNo=1;
-                if(selectedPage>0){
+                double hint=0;
+                var pages=info["pages"] as JArray??new JArray();
+                if(api.Account!="")
+                {
+                    try
+                    {
+                        using(var limit=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct))
+                        {
+                            limit.CancelAfter(2500);
+                            var local=LocalHistory.FirstOrDefault(x=>x.Aid==a);
+                            var remote=await api.Recent(a,local?.Updated??0,limit.Token);
+                            ct.ThrowIfCancellationRequested();
+                            if(remote!=null)Merge(remote);
+                            else if(local==null && part==0 && selectedPage==0)
+                            {
+                                // Older rows can fall outside the first history page. The player
+                                // exposes milliseconds but no timestamp, so never replace local data.
+                                var player=await api.Subtitles(a,c,limit.Token);
+                                ct.ThrowIfCancellationRequested();
+                                long last=(long?)player["last_play_cid"]??0;
+                                long ms=(long?)player["last_play_time"]??0;
+                                if(ms>0 && pages.Any(p=>(long?)p["cid"]==last && (long?)p["duration"]*1000>ms))
+                                {
+                                    c=last;hint=ms/1000.0;
+                                }
+                            }
+                        }
+                    }
+                    catch(Exception) when(!ct.IsCancellationRequested){}
+                }
+                if(part==0 && selectedPage==0)
+                {
+                    var recent=LocalHistory.FirstOrDefault(x=>x.Aid==a && pages.Any(p=>(long?)p["cid"]==x.Cid));
+                    if(recent!=null)c=recent.Cid;
+                }
+                if(part>0 && pages.Count>0 && !pages.Any(x=>(long?)x["cid"]==part))
+                {
+                    Toast("该分 P 已失效");return;
+                }
+                if(selectedPage>0 && part==0){
                     var selected=(info["pages"] as JArray)?.FirstOrDefault(x=>(int?)x["page"]==selectedPage);
                     if(selected==null){Toast("分集已失效");return;}
                     c=(long)selected["cid"];
@@ -33,13 +72,10 @@ namespace Voyage
                 detail.Facts=Count(info.SelectToken("stat.view"))+" 播放   "+Count(info.SelectToken("stat.danmaku"))+" 弹幕   "+When(info["pubdate"])+"   "+Field(info,"bvid");
                 detail.Comments=Count(info.SelectToken("stat.reply"));
                 ShowHeading();ArrangeTabs();
-                detail.Restart=()=>Begin(a,c,episode,0);
+                detail.Share=CurrentVideoShare;
+                detail.Restart=()=>Begin(a,c,episode,0,pageNo,partTitle,Field(info,"pic"),hint);
                 detail.Tools=()=>{
-                    Link("点赞",()=>Change("点赞",()=>api.Like(a,page.Token)),Tally(info.SelectToken("stat.like"),"点赞"));
-                    Link("投币",()=>GiveCoins(a,(int?)info["copyright"]==2?1:2),Tally(info.SelectToken("stat.coin"),"投币"));
-                    Link("收藏",()=>Folders(a),Tally(info.SelectToken("stat.favorite"),"收藏"));
-                    Link("稍后再看",()=>Change("稍后再看",()=>api.Later(a,page.Token)));
-                    Link("关注",()=>Change("关注",()=>api.Follow(owner,page.Token)));
+                    VideoActions(a,owner,(int?)info["copyright"]==2?1:2);
                     Link("分享",()=>ShareVideoAsync(CurrentVideoShare,false));
                     Link("链接",()=>CopyVideoLinkAsync(CurrentVideoShare));
                     Link("Social",()=>ShareVideoAsync(CurrentVideoShare,true));Link("观看状态",ConfigureWatching);
@@ -53,7 +89,8 @@ namespace Voyage
                         long key=(long)p["cid"];
                         Add("P"+p["page"]+"   "+p["part"],Clock((double)p["duration"]),async()=>{
                             CurrentVideoShare=VideoShare.Create(detail.Name,bvid,a,(int)p["page"],Clean(Field(p,"part")),episode,Field(info,"pic"));
-                            detail.Restart=()=>Begin(a,key,episode,0);
+                            detail.Share=CurrentVideoShare;
+                            hint=0;c=key;pageNo=(int)p["page"];partTitle=Clean(Field(p,"part"));
                             await detail.Restart();
                         });
                     }
@@ -62,11 +99,9 @@ namespace Voyage
                 await detail.Restart();
             },watch:true);
         }
-        async Task GiveCoins(long video,int limit)
+        async Task<int> GiveCoins(long video,int limit,int given,System.Threading.CancellationToken ct,Action liked)
         {
-            if(api.Account==""){Toast("登录后才能投币");return;}
-            int given=await api.Coined(video,page.Token);
-            if(given>=limit){Toast(limit==1?"已经投过了，转载视频最多投 1 枚":"已经投满 2 枚");return;}
+            if(given>=limit){Toast("已投满 "+limit+" 枚");return given;}
             var one=new RadioButton{Content="1 枚",GroupName="coins",IsChecked=true};
             var two=new RadioButton{Content="2 枚",GroupName="coins",IsEnabled=limit-given>=2};
             var like=new CheckBox{Content="同时点赞",IsChecked=true};
@@ -76,10 +111,14 @@ namespace Voyage
             if(!two.IsEnabled)
                 body.Children.Add(new TextBlock{Text=limit==1?"转载视频最多投 1 枚":"已经投过 1 枚",FontSize=12,Opacity=.6});
             var dialog=new ContentDialog{Title="给视频投币",Content=body,PrimaryButtonText="投币",SecondaryButtonText="取消"};
-            if(await dialog.ShowAsync()!=ContentDialogResult.Primary)return;
+            if(await dialog.ShowAsync()!=ContentDialogResult.Primary)return given;
+            ct.ThrowIfCancellationRequested();
             int count=two.IsChecked==true?2:1;
-            await api.Coin(video,count,like.IsChecked==true,page.Token);
+            await api.Coin(video,count,like.IsChecked==true,ct);
+            ct.ThrowIfCancellationRequested();
+            if(like.IsChecked==true)liked();
             Toast("已投 "+count+" 枚硬币");
+            return given+count;
         }
         static string Tally(JToken value,string none)
         {
@@ -97,7 +136,7 @@ namespace Voyage
             long real=(long)init["room_id"];
             var info=await api.Room(real,ct);ct.ThrowIfCancellationRequested();
             view.Name=Clean(Field(info,"title"));ShowHeading();
-            CurrentVideoShare=VideoShare.Live(view.Name,real,Field(info,"user_cover","keyframe"));
+            view.Share=CurrentVideoShare=VideoShare.Live(view.Name,real,Field(info,"user_cover","keyframe"));
             view.Tools=()=>{
                 Link("分享",()=>ShareVideoAsync(CurrentVideoShare,false));
                 Link("链接",()=>CopyVideoLinkAsync(CurrentVideoShare));

@@ -19,7 +19,7 @@ namespace Voyage
         public Task<JToken> Resolve(long id,CancellationToken ct) => Get(Live+"/room/v1/Room/room_init?id="+id,ct);
         public Task<JToken> Servers(long id,CancellationToken ct) => Get(Live+"/xlive/web-room/v1/index/getDanmuInfo?id="+id+"&type=0",ct,true);
         public Task<JToken> Stream(long id,int quality,CancellationToken ct) => Get(Live+"/room/v1/Room/playUrl?cid="+id+"&platform=h5&quality="+quality,ct);
-        public async Task<Uri[]> LiveUrls(long id,int quality,CancellationToken ct)
+        public async Task<Uri[]> LiveUrls(long id,int quality,CancellationToken ct,Action<int,int[]> options=null)
         {
             var list=new System.Collections.Generic.List<string>();
             try
@@ -28,6 +28,7 @@ namespace Voyage
                 foreach(var codec in root.SelectTokens("playurl_info.playurl.stream[*].format[*].codec[*]"))
                 {
                     if((string)codec["codec_name"]!="avc") continue;
+                    options?.Invoke((int?)codec["current_qn"]??0,(codec["accept_qn"] as JArray??new JArray()).Values<int>().ToArray());
                     foreach(var line in codec["url_info"])
                         list.Add((string)line["host"]+(string)codec["base_url"]+(string)line["extra"]);
                 }
@@ -35,7 +36,9 @@ namespace Voyage
             catch(Fault) { }
             try
             {
-                foreach(var line in (await Stream(id,quality,ct))["durl"]) list.Add((string)line["url"]);
+                var legacy=await Stream(id,quality,ct);
+                if(list.Count==0)options?.Invoke((int?)legacy["current_quality"]??0,(legacy["accept_quality"] as JArray??new JArray()).Values<int>().ToArray());
+                foreach(var line in legacy["durl"] as JArray??new JArray())list.Add((string)line["url"]);
             }
             catch(Fault) when(list.Count>0) { }
             return Cdn.Order(list).OrderBy(u=>u.AbsolutePath.EndsWith(".flv")?1:0).ToArray();
@@ -115,15 +118,41 @@ namespace Voyage
         // Field sets follow what the web player and the web live room submit.
         const string Web="&from_spmid=333.788.0.0&spmid=333.788.0.0&statistics=%7B%22appId%22%3A100%2C%22platform%22%3A5%7D&eab_x=2&ramval=0&source=web_normal&ga=1";
         static string Watch(long aid) => "https://www.bilibili.com/video/av"+aid+"/";
-        public Task<JToken> Like(long aid,CancellationToken ct) => Post("/x/web-interface/archive/like","aid="+aid+"&like=1"+Web,ct,Watch(aid));
+        public Task<JToken> Like(long aid,CancellationToken ct,bool on=true) =>
+            Post("/x/web-interface/archive/like","aid="+aid+"&like="+(on?1:2)+Web,ct,Watch(aid));
+        public async Task<bool> Liked(long aid,CancellationToken ct)
+        {
+            var n=(int?)await Get("/x/web-interface/archive/has/like?aid="+aid,ct);
+            if(n!=0 && n!=1)throw new Fault(Failure.Contract,"点赞状态未知");
+            return n==1;
+        }
+        public async Task<bool> Following(long mid,CancellationToken ct)
+        {
+            var n=(int?)(await Get("/x/relation?fid="+mid,ct))["attribute"];
+            if(n!=0 && n!=1 && n!=2 && n!=6 && n!=128)throw new Fault(Failure.Contract,"关注状态未知");
+            return n==1 || n==2 || n==6;
+        }
+        public async Task<bool> Saved(long aid,CancellationToken ct) =>
+            (bool?)(await Get("/x/v2/fav/video/favoured?aid="+aid,ct))["favoured"]??throw new Fault(Failure.Contract,"收藏状态未知");
+        public Task<JToken> VideoFolders(long aid,CancellationToken ct) =>
+            Get("/x/v3/fav/folder/created/list-all?up_mid="+Account+"&type=2&rid="+aid,ct);
+        public async Task<bool> Queued(long aid,CancellationToken ct)
+        {
+            var data=await Feed("稍后再看",1,"",ct);
+            var list=data["list"] as JArray;
+            if(list!=null && list.Any(x=>(long?)x["aid"]==aid))return true;
+            if((int?)data["count"]==0 || (list!=null && list.Count==(int?)data["count"] && list.All(x=>(long?)x["aid"]>0)))return false;
+            throw new Fault(Failure.Contract,"稍后再看列表不完整");
+        }
         Task<JToken> WebCoin(long aid,int count,bool like,CancellationToken ct) =>
             Post("/x/web-interface/coin/add","aid="+aid+"&multiply="+count+"&select_like="+(like?1:0)+"&cross_domain=true"+Web,ct,Watch(aid));
         // How many coins this account already gave the video.
         public async Task<int> Coined(long aid,CancellationToken ct) =>
-            (int?)(await Get("/x/web-interface/archive/coins?aid="+aid,ct,false,0,Watch(aid)))["multiply"]??0;
-        public Task<JToken> Later(long aid,CancellationToken ct) => Post("/x/v2/history/toview/add","aid="+aid,ct,Watch(aid));
-        public Task<JToken> Favorite(long aid,long fid,CancellationToken ct) => Post("/x/v3/fav/resource/deal","rid="+aid+"&type=2&add_media_ids="+fid+"&del_media_ids=&platform=web"+Web,ct,Watch(aid));
-        public Task<JToken> Follow(long mid,CancellationToken ct) => Post("/x/relation/modify","fid="+mid+"&act=1&re_src=11"+Web,ct,"https://space.bilibili.com/"+mid);
+            (int?)(await Get("/x/web-interface/archive/coins?aid="+aid,ct,false,0,Watch(aid)))["multiply"]??throw new Fault(Failure.Contract,"投币状态未知");
+        public Task<JToken> Later(long aid,CancellationToken ct,bool on=true) => Post("/x/v2/history/toview/"+(on?"add":"del"),"aid="+aid,ct,Watch(aid));
+        public Task<JToken> Favorite(long aid,long fid,CancellationToken ct,bool on=true) =>
+            Post("/x/v3/fav/resource/deal","rid="+aid+"&type=2&add_media_ids="+(on?fid.ToString():"")+"&del_media_ids="+(on?"":fid.ToString())+"&platform=web"+Web,ct,Watch(aid));
+        public Task<JToken> Follow(long mid,CancellationToken ct,bool on=true) => Post("/x/relation/modify","fid="+mid+"&act="+(on?1:2)+"&re_src=11"+Web,ct,"https://space.bilibili.com/"+mid);
         public Task<JToken> LikePost(string id,CancellationToken ct) => Post("/x/dynamic/feed/dyn/thumb",
             new JObject{["dyn_id_str"]=id,["up"]=1,["spmid"]="333.1369.0.0",["from_spmid"]="333.999.0.0"}.ToString(Newtonsoft.Json.Formatting.None),ct,"https://t.bilibili.com/");
         public Task<JToken> Danmaku(long aid,long cid,double seconds,string text,CancellationToken ct) => Post("/x/v2/dm/post?web_location=1315873",

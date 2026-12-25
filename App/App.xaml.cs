@@ -5,7 +5,15 @@ namespace Voyage
 {
     sealed partial class App : Application
     {
-        public App() { InitializeComponent(); }
+        public App()
+        {
+            InitializeComponent();
+#if VOYAGE_TEST
+            UnhandledException+=(s,e)=>{
+                try{System.IO.File.WriteAllText(System.IO.Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path,"crash.txt"),e.Exception.ToString());}catch{}
+            };
+#endif
+        }
         protected override void OnLaunched(LaunchActivatedEventArgs e)
         {
             try { if (Window.Current.Content == null) Window.Current.Content = new MainPage(); }

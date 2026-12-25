@@ -21,6 +21,7 @@ namespace Voyage
             Fill();
             tabs.SelectionChanged+=(s,e)=>{Fill();shell.ArrangeBar();};
         }
+        internal bool SelectedOther(string id)=>tabs.SelectedIndex>=0 && sections[tabs.SelectedIndex].Id!=id;
         internal void Select(string id)
         {
             int index=Array.FindIndex(sections,s=>s.Id==id);

@@ -72,6 +72,7 @@ namespace Voyage
             else {var c=vault.Retrieve(Resource,id);c.RetrievePassword();next=new Bili(c.Password){AccessToken=Token(id)};}
             page.Cancel();await StopMedia();
             api.Dispose();api=next;settings["active"]=api.Account;
+            LoadProgress();
             _=Identify(api);_=RefreshTile();
             UpdateList();CloseSettings();await Navigate(current??Home,true,HomeSection);
         }

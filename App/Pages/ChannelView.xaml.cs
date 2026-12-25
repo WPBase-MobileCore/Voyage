@@ -36,6 +36,12 @@ namespace Voyage
             Tiles.Loaded+=(s,e)=>ConnectPull(Tiles);
             Unloaded+=(s,e)=>StopPull();
         }
+        internal void ClearPage()
+        {
+            Stop();StopPull();entries.Clear();
+            fetch=parentFetch=null;sortPicked=null;
+            More=false;Offset="";ReplyBar.Visibility=Sort.Visibility=Off;
+        }
         internal void Stop()
         {
             var previous=request;

@@ -35,6 +35,7 @@ namespace Voyage
         readonly System.Net.Http.HttpClient http=Cdn.Client(true);
         readonly Queue<Unit> sound=new Queue<Unit>(),picture=new Queue<Unit>();
         readonly SemaphoreSlim gate=new SemaphoreSlim(1);
+        System.Net.Http.HttpResponseMessage response;
         Stream input;
         byte[] config;
         int prefix,rate,channels;
@@ -44,7 +45,9 @@ namespace Voyage
         public FlvSource(CancellationToken ct) {stop=CancellationTokenSource.CreateLinkedTokenSource(ct);}
         public async Task Open(Uri url)
         {
-            input=await http.GetStreamAsync(url).ConfigureAwait(false);
+            response=await http.GetAsync(url,System.Net.Http.HttpCompletionOption.ResponseHeadersRead,stop.Token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            input=await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
             stop.Token.Register(input.Dispose);
             var header=await Bytes(9);
             if(header[0]!=70 || header[1]!=76 || header[2]!=86) throw new InvalidDataException("非 FLV 流");
@@ -61,7 +64,9 @@ namespace Voyage
             var bytes=new byte[n];
             for(int p=0;p<n;)
             {
+                stop.CancelAfter(12000);
                 int read=await input.ReadAsync(bytes,p,n-p,stop.Token).ConfigureAwait(false);
+                stop.CancelAfter(Timeout.Infinite);
                 if(read==0) throw new EndOfStreamException();
                 p+=read;
             }
@@ -117,13 +122,15 @@ namespace Voyage
                 }
                 finally {gate.Release();}
             }
-            catch {if(!stop.IsCancellationRequested) src.NotifyError(MediaStreamSourceErrorStatus.Other);}
+            catch {if(!disposed)try{src.NotifyError(MediaStreamSourceErrorStatus.Other);}catch{}}
             finally {done.Complete();}
         }
+        volatile bool disposed;
         public void Dispose()
         {
+            disposed=true;
             if(Source!=null) Source.SampleRequested-=Pull;
-            stop.Cancel();http.Dispose();input?.Dispose();
+            stop.Cancel();http.Dispose();input?.Dispose();response?.Dispose();
         }
     }
 }

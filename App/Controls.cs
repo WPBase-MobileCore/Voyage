@@ -19,7 +19,7 @@ namespace Voyage
     public sealed partial class MainPage
     {
 #if VOYAGE_TEST
-        readonly bool mobile=Smoke.Phone || AnalyticsInfo.VersionInfo.DeviceFamily=="Windows.Mobile";
+        bool mobile=>oldSystem || Smoke.Phone || AnalyticsInfo.VersionInfo.DeviceFamily=="Windows.Mobile";
 #else
         readonly bool mobile=AnalyticsInfo.VersionInfo.DeviceFamily=="Windows.Mobile";
 #endif
@@ -43,53 +43,58 @@ namespace Voyage
             bool landscape=ActualWidth>ActualHeight;
             if(!landscape)leaving=false;
             if(landscape && full)turned=true;
-            else if(landscape && !leaving && (!Paging || DetailPivot.SelectedIndex<=0)){SetFull(true);turned=true;}
+            else if(landscape && !leaving && (!Paging || view.Tab==0)){SetFull(true);turned=true;}
             else if(!landscape && full && turned)SetFull(false);
         }
-        // On narrow screens a video, its comments and its recommendations are three full pages. The player cannot be
-        // moved into the first page, because re-parenting it would stop playback, so it follows that page instead.
-        const double PagerHeader=42;
+        // A single, non-virtualized viewport owns the complete stage throughout a swipe.
+        // Only lists move between hosts on a layout change. Player stays in IntroPage.
         bool Paging=>view!=null && view.VideoId!=0;
-        bool paged,sliding,swiping;
-        DateTime slideEnd;
-        ScrollViewer pager;
-        void FindPager()
+        bool paged,aligning;
+        double pageWidth;
+        void PageSize(object sender,SizeChangedEventArgs e)
         {
-            // The pivot has no visual tree until it is first shown.
-            if(pager!=null || (pager=ChannelView.FindScrollViewer(DetailPivot))==null)return;
-            pager.DirectManipulationStarted+=(s,e)=>{swiping=true;SlideStage();};
-            pager.DirectManipulationCompleted+=(s,e)=>{swiping=false;SlideStage();};
+            SizePages(e.NewSize.Width);
         }
-        void SlideStage()
+        void SizePages(double width)
         {
-            slideEnd=DateTime.UtcNow.AddMilliseconds(350);
-            FindPager();
-            if(sliding || !paged)return;
-            sliding=true;barrage.Hidden=false;CompositionTarget.Rendering+=SlideFrame;
+            if(width<=0 || RelatedPage==null)return;
+            pageWidth=IntroPage.Width=CommentsPage.Width=RelatedPage.Width=width;
+            aligning=true;
+            _=Dispatcher.RunAsync(CoreDispatcherPriority.Low,()=>{
+                if(pageWidth!=width)return;
+                DetailScroll.ChangeView(paged && Paging?view.Tab*width:0,null,null,true);
+                aligning=false;
+                PageVisibility();
+            });
         }
-        void SlideFrame(object sender,object e)
+        void PageClick(object sender,RoutedEventArgs e)
         {
-            if(paged && (swiping || DateTime.UtcNow<slideEnd))
+            if(paged)DetailScroll.ChangeView(int.Parse((string)((Button)sender).Tag)*pageWidth,null,null,false);
+        }
+        void PageScrolled(object sender,ScrollViewerViewChangedEventArgs e)
+        {
+            if(!paged || pageWidth<=0 || aligning || !Paging)return;
+            PageVisibility();
+            if(!e.IsIntermediate)
             {
-                double x=VideoTab.TransformToVisual(Body).TransformPoint(new Windows.Foundation.Point()).X;
-                StageSlide.X=DetailPivot.SelectedIndex!=0 && Math.Abs(x)<1?ActualWidth:x;
-                return;
+                int tab=Math.Max(0,Math.Min(2,(int)Math.Round(DetailScroll.HorizontalOffset/pageWidth)));
+                if(tab!=view.Tab)SelectTab(tab);
             }
-            CompositionTarget.Rendering-=SlideFrame;sliding=false;
-            RestStage();
         }
-        void RestStage()
+        void PageVisibility()
         {
-            StageSlide.X=paged && DetailPivot.SelectedIndex>0?ActualWidth:0;
-            barrage.Hidden=StageSlide.X>0;
+            if(barrage==null)return;
+            bool hidden=paged && pageWidth>0 && DetailScroll.HorizontalOffset>=pageWidth-.5;
+            Stage.IsHitTestVisible=!hidden;
+            barrage.Hidden=hidden;
         }
-        static void Place(Panel host,params FrameworkElement[] tools)
+        void Place(Panel host,params FrameworkElement[] tools)
         {
             foreach(var tool in tools)
             {
-                var from=(Panel)tool.Parent;
+                var from=tool.Parent as Panel??new Panel[]{IntroShelf,WideShelf,PlainDetail,WideComments,CommentsPage,WideRelated,RelatedPage,WideTools,TopTools}.FirstOrDefault(p=>p.Children.Contains(tool));
                 if(from==host)continue;
-                from.Children.Remove(tool);host.Children.Add(tool);
+                from?.Children.Remove(tool);host.Children.Add(tool);
             }
         }
         void Layout()
@@ -100,20 +105,32 @@ namespace Voyage
             bool tall=watching && !full && !wide;
             ArrangeShell();
             Header.Visibility=full || tall?Off:On;
-            DetailRegion.Visibility=full?Off:On;
             Body.ColumnDefinitions[1].Width=new GridLength(wide?Math.Max(280,Math.Min(480,ActualWidth*.4)):0);
-            Grid.SetRowSpan(Stage,full||wide?2:1);
-            Grid.SetColumn(DetailRegion,wide?1:0);
+            bool changed=paged!=(tall && Paging);
             paged=tall && Paging;
-            Grid.SetRow(DetailRegion,wide || paged?0:1);
-            Grid.SetRowSpan(DetailRegion,wide || paged?2:1);
-            Stage.Height=tall?StageHeight():double.NaN;
-            Stage.Margin=new Thickness(0,paged?PagerHeader:0,0,0);
-            Canvas.SetZIndex(Stage,paged?1:0);
-            Shelf.Margin=new Thickness(12,paged?Stage.Height:0,12,0);
-            PagerBack.Visibility=paged?On:Off;
-            PagerPlay.Visibility=paged && DetailPivot.SelectedIndex>0?On:Off;
-            if(!sliding)RestStage();
+            StageHost.Visibility=watching?On:Off;
+            Grid.SetRowSpan(StageHost,full||wide||paged?2:1);
+            StageHost.Height=tall && !paged?StageHeight():double.NaN;
+            DetailRegion.Visibility=full || paged?Off:On;
+            Grid.SetColumn(DetailRegion,wide?1:0);
+            Grid.SetRow(DetailRegion,wide?0:1);
+            Grid.SetRowSpan(DetailRegion,wide?2:1);
+            IntroPage.RowDefinitions[0].Height=paged?new GridLength(StageHeight()):new GridLength(1,GridUnitType.Star);
+            IntroPage.RowDefinitions[1].Height=paged?new GridLength(1,GridUnitType.Star):new GridLength(0);
+            CommentsPage.Visibility=RelatedPage.Visibility=PageStrip.Visibility=paged?On:Off;
+            DetailScroll.HorizontalScrollMode=paged?ScrollMode.Enabled:ScrollMode.Disabled;
+            Place(paged?IntroShelf:Paging?WideShelf:PlainDetail,Shelf);
+            Place(paged?CommentsPage:WideComments,CommentFeed);
+            Place(paged?RelatedPage:WideRelated,RelatedFeed);
+            if(changed || pageWidth==0)SizePages(DetailScroll.ActualWidth);
+            if(Paging && !paged && !full && DetailPivot.SelectedIndex!=view.Tab)DetailPivot.SelectedIndex=view.Tab;
+            PagerPlay.Visibility=paged && view.Tab>0?On:Off;
+            if(paged)
+            {
+                int i=0;
+                foreach(var link in new[]{IntroLink,CommentsLink,RelatedLink})link.Opacity=view.Tab==i++?1:.56;
+            }
+            PageVisibility();
 
             float scale=tall && ActualWidth<500?.8f:1;
             barrage.Scale=scale;
@@ -126,7 +143,7 @@ namespace Voyage
             Place(roomy?WideTools:TopTools,SpeedButton,QualityButton,VolumeButton);
             SpeedButton.Visibility=LoopButton.Visibility=live?Off:On;
             VolumeButton.Visibility=mobile?Off:On;
-            StageBack.Visibility=full || (tall && !paged)?On:Off;
+            StageHome.Visibility=StageBack.Visibility=full || (tall && !paged)?On:Off;
             StageTitle.Visibility=full?On:Off;
             CenterPlay.Visibility=mobile?On:Off;
         }
@@ -146,8 +163,8 @@ namespace Voyage
         }
         void LeaveStage()
         {
-            controlTimer.Stop();
             if(full)SetFull(false);
+            controlTimer.Stop();ShowPointer(true);
             if(mobile)DisplayInformation.AutoRotationPreferences=DisplayOrientations.None;
             turned=leaving=false;
             Note(null);
@@ -207,13 +224,14 @@ namespace Voyage
         void ShowState()
         {
             var state=Player.CurrentState;
-            string glyph=ended?"\uE72C":Playing?"\uE769":"\uE768";
+            bool wantsPlay=!paused && (Playing || opening || recovering || state==MediaElementState.Buffering);
+            string glyph=ended?"\uE72C":wantsPlay?"\uE769":"\uE768";
             PlayGlyph.Glyph=CenterGlyph.Glyph=PagerGlyph.Glyph=glyph;
-            var name=ended?"重新播放":Playing?"暂停":"播放";
+            var name=ended?"重新播放":wantsPlay?"暂停":"播放";
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(Play,name);
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(CenterPlay,name);
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(PagerPlay,name);
-            bool waiting=state==MediaElementState.Buffering || state==MediaElementState.Opening;
+            bool waiting=!paused && (state==MediaElementState.Buffering || state==MediaElementState.Opening);
             if(!noted)Waiting.IsActive=waiting;
             CenterPlay.Opacity=Waiting.IsActive || noted?0:1;
             CenterPlay.IsHitTestVisible=CenterPlay.Opacity>0;
@@ -323,7 +341,7 @@ namespace Voyage
         // ---- Menus
         void ShowChoices()
         {
-            QualityText.Text=(live?liveNames:videoNames)[quality];
+            QualityText.Text=actual>=0?(live?liveNames:videoNames)[actual]:"清晰度";
             SpeedText.Text=rate==2?"倍速":rates[rate]+"×";
             SubsText.Text=subtitle<0?"字幕":subtitles[subtitle][0];
             SubsButton.Visibility=subtitles.Count>0?On:Off;
@@ -338,7 +356,13 @@ namespace Voyage
                 return (MenuFlyoutItemBase)item;
             }).ToArray();
         }
-        IEnumerable<MenuFlyoutItemBase> QualityItems()=>Choices(live?liveNames:videoNames,quality,PickQuality);
+        IEnumerable<MenuFlyoutItemBase> QualityItems()
+        {
+            int[] indices=offered.Keys.Where(i=>!failedQuality.Contains(i) || i==actual).OrderBy(i=>i).ToArray();
+            if(indices.Length==0)return new[]{new MenuFlyoutItem{Text="正在检测播放源",IsEnabled=false}};
+            return Choices(indices.Select(i=>(live?liveNames:videoNames)[i]+" · "+offered[i]+(i==actual?" "+format:"")),
+                Array.IndexOf(indices,actual),i=>PickQuality(indices[i]));
+        }
         IEnumerable<MenuFlyoutItemBase> SpeedItems()=>Choices(rates.Select(r=>r+"×"),rate,PickSpeed);
         IEnumerable<MenuFlyoutItemBase> SubtitleItems()=>Choices(new[]{"关闭字幕"}.Concat(subtitles.Select(s=>s[0])),subtitle+1,i=>PickSubtitle(i-1));
         void Popup(object anchor,IEnumerable<MenuFlyoutItemBase> items)
@@ -386,6 +410,14 @@ namespace Voyage
             var reload=new MenuFlyoutItem{Text="重新加载"};
             reload.Click+=Retry;
             items.Add(reload);
+            var diagnostics=new MenuFlyoutItem{Text="复制播放诊断"};
+            diagnostics.Click+=(s,args)=>{
+                var data=new Windows.ApplicationModel.DataTransfer.DataPackage();
+                lock(traceLock)data.SetText(string.Join("\n",events));
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+                Toast("已复制诊断记录");
+            };
+            items.Add(diagnostics);
             if(Player.NaturalVideoWidth>0)
                 items.Add(new MenuFlyoutItem{Text="当前画面 "+Player.NaturalVideoWidth+" × "+Player.NaturalVideoHeight,IsEnabled=false});
             Popup(sender,items);

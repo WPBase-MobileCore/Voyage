@@ -22,6 +22,7 @@ namespace Voyage
         public readonly string Codec;
         public readonly int Width,Height,Rate,Channels;
         public readonly long Length;
+        public int Size(int index)=>parts[index].Size;
         public long Position(int index) => parts[index].Start;
         public int Locate(long ticks) => Math.Max(0,parts.FindLastIndex(s=>s.Start<=ticks));
         public int Count => parts.Count;
@@ -56,8 +57,10 @@ namespace Voyage
             else
             {
                 Width=(int)rep["width"]; Height=(int)rep["height"];
-                var codec=(string)rep["codecs"]??"avc1";
-                Codec=codec.StartsWith("av01")?"AV01":codec.StartsWith("hev") || codec.StartsWith("hvc")?"HEVC":"H264";
+                string name=Cdn.Codec(rep);
+                if(name=="")throw new InvalidDataException("未知视频编码");
+                Codec=name=="AV1"?"AV01":name=="HEVC"?"HEVC":"H264";
+                if(Codec=="AV01")Find(head,"av1C");
                 if(Codec=="HEVC")config=HevcConfig(head,Find(head,"hvcC"),out prefix);
                 if(Codec=="H264")config=AvcConfig(head,Find(head,"avcC"),out prefix);
             }
@@ -113,18 +116,34 @@ namespace Voyage
             int first=(f&4)!=0?Next(b,ref p):mode;
             if(count<1 || count>5000) throw new InvalidDataException("样本数量异常");
             var result=new Queue<Unit>();
+            long audioEnd=long.MinValue;
+            // Some old uploads contain hundreds of overlapping AAC access units per second.
+            // A decoder consumes a whole AAC frame even if trun advertises only 1 ms.
+            long frame=Audio && Rate>0?1024L*10000000/Rate:0;
             for(int i=0;i<count;i++)
             {
+                ct.ThrowIfCancellationRequested();
                 int duration=(f&256)!=0?Next(b,ref p):dur;
                 int length=(f&512)!=0?Next(b,ref p):size;
                 int tag=(f&1024)!=0?Next(b,ref p):(i==0?first:mode);
                 int delta=(f&2048)!=0?Next(b,ref p):0;
                 if(length<=0 || offset<0 || length>b.Length-offset) throw new InvalidDataException("样本越界");
+                long pts=Math.Max(0,Ticks(dts+delta)-edit);
+                long span=Ticks(duration);
+                if(Audio && frame>0 && span<frame/4)
+                {
+                    if(pts<audioEnd-frame/10)
+                    {
+                        dts+=duration;offset+=length;continue;
+                    }
+                    span=frame;
+                }
+                if(Audio)audioEnd=pts+span;
                 bool key=Audio || (tag&65536)==0;
                 byte[] data;
                 if(Audio || Codec=="AV01") {data=new byte[length];Buffer.BlockCopy(b,offset,data,0,length);}
                 else data=AnnexB(b,offset,length,prefix,key?config:null);
-                result.Enqueue(new Unit {Bytes=data,Pts=Math.Max(0,Ticks(dts+delta)-edit),Dts=Ticks(dts)-edit,Duration=Ticks(duration),Key=key});
+                result.Enqueue(new Unit {Bytes=data,Pts=pts,Dts=Ticks(dts)-edit,Duration=span,Key=key});
                 dts+=duration;offset+=length;
             }
             return result;

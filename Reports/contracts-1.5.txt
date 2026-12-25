@@ -1,0 +1,24 @@
+Control MediaPlayerElement v3
+artifacts/1.5.0.0/MobileCore/Voyage_1.5.0.0_ARM.appx matched references 738 alerts 4
+Windows.Media.Core.CodecCategory v4
+Windows.Media.Core.CodecInfo v4
+Windows.Media.Core.CodecKind v4
+Windows.Media.Core.CodecQuery v4
+Control MediaPlayerElement v3
+MobileCoreSDK/bin/ARM/Release/MegaApp.Sdk.Uwp.dll matched references 275 alerts 0
+Control MediaPlayerElement v3
+artifacts/1.5.0.0/MobileCore/Voyage_1.5.0.0_x86.appx matched references 738 alerts 4
+Windows.Media.Core.CodecCategory v4
+Windows.Media.Core.CodecInfo v4
+Windows.Media.Core.CodecKind v4
+Windows.Media.Core.CodecQuery v4
+Control MediaPlayerElement v3
+MobileCoreSDK/bin/x86/Release/MegaApp.Sdk.Uwp.dll matched references 275 alerts 0
+Control MediaPlayerElement v3
+artifacts/1.5.0.0/MobileCore/Voyage_1.5.0.0_x64.appx matched references 738 alerts 4
+Windows.Media.Core.CodecCategory v4
+Windows.Media.Core.CodecInfo v4
+Windows.Media.Core.CodecKind v4
+Windows.Media.Core.CodecQuery v4
+Control MediaPlayerElement v3
+MobileCoreSDK/bin/x64/Release/MegaApp.Sdk.Uwp.dll matched references 275 alerts 0

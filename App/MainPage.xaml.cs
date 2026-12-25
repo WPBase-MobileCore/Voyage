@@ -35,6 +35,7 @@ namespace Voyage
             public Func<int,CancellationToken,Task> Load;
             public ObservableCollection<Entry> Rows=new ObservableCollection<Entry>();
             public Entry Focus,Person;
+            public VideoShare Share;
             public bool Watch;
             public string Facts="",Comments="";
             public Action Tools;
@@ -50,6 +51,9 @@ namespace Voyage
         {
             InitializeComponent();
             bubbleTimer.Tick+=(s,e)=>{bubbleTimer.Stop();Bubble.Visibility=Off;};
+#if VOYAGE_TEST
+            if(Smoke.Automated)api=new Bili();else
+#endif
             InitAccounts();
             InitPlayback();InitWatching();
             InitNavigation();
@@ -59,7 +63,7 @@ namespace Voyage
             Loaded+=async(s,e)=>{
 #if VOYAGE_TEST
                 Body.Visibility=Stage.Visibility=On; Layout();
-                if(await Smoke.Run(Player))return;
+                if(await Smoke.Run(Player,this))return;
                 Body.Visibility=Off;
                 Stage.Visibility=Off;
 #endif
@@ -82,7 +86,7 @@ namespace Voyage
             BubbleText.Text=text;Bubble.Visibility=On;
             bubbleTimer.Stop();bubbleTimer.Start();
         }
-        void Link(string name,Func<Task> run,string label=null)
+        Button Link(string name,Func<Task> run,string label=null)
         {
             var content=new StackPanel();
             if(name=="投币")
@@ -101,17 +105,21 @@ namespace Voyage
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(btn,name);
             Actions.Children.Add(btn);
             btn.Click+=async(o,e)=>{btn.IsEnabled=false;try{await Guard(run);}finally{btn.IsEnabled=true;}};
+            return btn;
         }
 
         internal async Task ShareVideoAsync(VideoShare share, bool social)
         {
             if (share == null) return;
+            var token=page.Token;
             string envelope=null;
             if(social && settings["watch.login"] as bool? == true){
                 using(var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(8)))
                     try{envelope=await MegaApp.Sdk.Uwp.CardDraft.CreateAsync(this.social,share.Card,timeout.Token);}
                     catch{Toast("无法保存私有分享草稿，将使用本地卡片");}
             }
+            token.ThrowIfCancellationRequested();
+            if(share!=CurrentVideoShare)return;
             var manager = DataTransferManager.GetForCurrentView();
             if (videoShareHandler != null) manager.DataRequested -= videoShareHandler;
             videoShareHandler = (sender, args) =>
@@ -175,7 +183,7 @@ namespace Voyage
             if(gone.TotalDays<1)return (int)gone.TotalHours+" 小时前";
             return at.ToString(at.Year==DateTimeOffset.Now.Year?"M-d HH:mm":"yyyy-M-d");
         }
-        static string Url(string s)=>s.StartsWith("//")?"https:"+s:s.Replace("http://","https://");
+        static string Url(string s)=>string.IsNullOrEmpty(s)?"":s.StartsWith("//")?"https:"+s:s.Replace("http://","https://");
         static string Clock(double seconds)=>TimeSpan.FromSeconds(Math.Max(0,seconds)).ToString(seconds>=3600?@"h\:mm\:ss":@"mm\:ss");
         internal Entry Make(string title,string detail,Func<Task> run=null,string image="",string badge="",int lines=2)
         {
@@ -233,6 +241,7 @@ namespace Voyage
             ResetTabs();
             page.Cancel();page=new CancellationTokenSource();
             view=list;Items.ItemsSource=list.Rows;
+            CurrentVideoShare=list.Share;
             ShowHeading();Actions.Children.Clear();list.Tools?.Invoke();
             Profile.DataContext=list.Person;Profile.Visibility=list.Person==null?Off:On;
             ShowSection();
@@ -264,7 +273,7 @@ namespace Voyage
                 history.Push(view);
             }
             var ticket=++navigation;
-            page.Cancel();
+            page.Cancel();ResetTabs();
             if(Stage.Visibility==On) await StopMedia();
             if(ticket!=navigation)return;
             Display(new Listing{Name=name,Load=fetch,More=more,Tools=tools,Watch=watch});
@@ -272,37 +281,30 @@ namespace Voyage
         }
         void ResetTabs()
         {
-            CommentFeed.Stop();RelatedFeed.Stop();
+            CommentFeed.ClearPage();RelatedFeed.ClearPage();
             commentsLoaded=relatedLoaded=false;
         }
         void ArrangeTabs()
         {
             bool video=view.VideoId!=0;
-            if(video && VideoTab.Content==null)
-            {
-                PlainDetail.Children.Remove(Shelf);
-                VideoTab.Content=Shelf;
-            }
-            else if(!video && VideoTab.Content!=null)
-            {
-                VideoTab.Content=null;
-                PlainDetail.Children.Add(Shelf);
-            }
             PlainDetail.Visibility=video?Off:On;
             DetailPivot.Visibility=video?On:Off;
             if(!video)return;
             CommentTab.Header=view.Comments==""||view.Comments=="0"?"评论":"评论 "+view.Comments;
-            DetailPivot.SelectedIndex=view.Tab;
-            DetailTab(null,null);
+            if(!paged)DetailPivot.SelectedIndex=view.Tab;
+            SelectTab(view.Tab);
         }
-        async void DetailTab(object sender,SelectionChangedEventArgs e)
+        void DetailTab(object sender,SelectionChangedEventArgs e)
         {
             if(view==null || view.VideoId==0 || DetailPivot.SelectedIndex<0)return;
+            if(!paged && !full && view.Tab!=DetailPivot.SelectedIndex)SelectTab(DetailPivot.SelectedIndex);
+        }
+        async void SelectTab(int selected)
+        {
             long pivotAid=view.VideoId;
-            int selected=DetailPivot.SelectedIndex;
             view.Tab=selected;
             if(mobile && Stage.Visibility==On)FollowOrientation();
-            Layout();SlideStage();
+            Layout();
             if(selected==0 || (selected==1?commentsLoaded:relatedLoaded))return;
             try
             {
@@ -428,7 +430,7 @@ namespace Voyage
             AddCards(videos.SelectToken("list.vlist"));
             view.More=(int?)videos.SelectToken("page.count")>view.Rows.Count;
         },true,()=>{
-            if(api.Account!=mid.ToString())Link("关注",()=>Change("关注",()=>api.Follow(mid,page.Token)));
+            FollowLink(mid);
             Link("动态",()=>Space(mid));
         });
         internal Task Season(long id)=>Browse("番剧选集",async(n,ct)=>{
@@ -449,11 +451,6 @@ namespace Voyage
             }
             return rows.ToArray();
         }
-        Task Folders(long aid)=>Browse("收藏到",async(n,ct)=>{
-            if(api.Account=="")throw new Fault(Failure.Auth,"请先在「我的」中登录");
-            var folders=await api.Folders(api.Account,ct);ct.ThrowIfCancellationRequested();
-            foreach(var row in FolderRows(folders,aid))view.Rows.Add(row);
-        });
         async Task Change(string label,Func<Task<JToken>> call)
         {
             await call();Toast(label=="稍后再看"?"已加入稍后再看":label+"成功");

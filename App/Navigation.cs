@@ -107,7 +107,6 @@ namespace Voyage
             Body.Visibility=details?On:Off;
             if(!details)PageTitle.Text=current?.Title??"bilibili re:uwp";
             Back.Visibility=details?On:Off;
-            HomeButton.Visibility=details || current!=Home?On:Off;
             FindButton.Visibility=!details && current==SearchRoute?Off:On;
             ArrangeBar();
             Layout();
@@ -115,6 +114,7 @@ namespace Voyage
         internal void ArrangeBar()
         {
             if(RefreshButton==null)return;
+            HomeButton.Visibility=view!=null || current!=Home || current==SearchRoute || (ChannelHost.Content as HubPage)?.SelectedOther(HomeSection)==true?On:Off;
             var feed=view==null?(ChannelHost.Content as IChannel)?.View:null;
             RefreshButton.Visibility=feed!=null && (current!=Home || homeRefresh)?On:Off;
             ViewButton.Visibility=feed!=null && feed.AllowTiles?On:Off;
@@ -129,13 +129,14 @@ namespace Voyage
         {
             if(DrawerOpen)Shell.IsPaneOpen=false;
             if(section==null && destination.Holds("live") && api.Account=="")section="live";
-            if(section!=null && current==destination)(ChannelHost.Content as HubPage)?.Select(section);
+            if(!force && section!=null && current==destination)(ChannelHost.Content as HubPage)?.Select(section);
             if(!force && current==destination && view==null)return;
             int ticket=++navigation;
             page.Cancel();
+            if(force)(ChannelHost.Content as IChannel)?.Stop();
             if(Stage.Visibility==On)await StopMedia();
             if(ticket!=navigation)return;
-            ResetTabs();history.Clear();view=null;
+            ResetTabs();history.Clear();view=null;CurrentVideoShare=null;
             Items.ItemsSource=null;Actions.Children.Clear();ShowBusy(false);
             if(force || current!=destination)
             {
@@ -158,7 +159,13 @@ namespace Voyage
             if(GesturePreference!=null)settings["videoGesture"]=GesturePreference.IsChecked==true?1d:0d;
         }
         async void PickPage(object sender,ItemClickEventArgs e)=>await Guard(()=>Navigate((Destination)e.ClickedItem));
-        async void GoHome(object sender,RoutedEventArgs e)=>await Guard(()=>Navigate(Home,false,HomeSection));
+        async void GoHome(object sender,RoutedEventArgs e)
+        {
+            if(Viewer.Visibility==On)ClosePhotos();
+            if(Prefs.Visibility==On)CloseSettings();
+            ResetTabs();
+            await Guard(()=>Navigate(Home,true,HomeSection));
+        }
         async void Find(object sender,RoutedEventArgs e)=>await Guard(()=>Navigate(SearchRoute));
         async void GoBack(object sender,RoutedEventArgs e)
         {
@@ -167,7 +174,7 @@ namespace Voyage
             if(full){Full(null,null);return;}
             if(DrawerOpen){Shell.IsPaneOpen=false;return;}
             await Guard(async()=>{
-                if(view!=null && CommentFeed.ShowingReplies && DetailPivot.SelectedIndex==1 && view.VideoId!=0){CommentFeed.CloseReplies(null,null);return;}
+                if(view!=null && CommentFeed.ShowingReplies && view.Tab==1 && view.VideoId!=0){CommentFeed.CloseReplies(null,null);return;}
                 if(view==null){await Navigate(Home,false,HomeSection);return;}
                 if(history.Count==0){await Navigate(current);return;}
                 int ticket=++navigation;

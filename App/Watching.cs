@@ -19,7 +19,11 @@ namespace Voyage
         VideoShare watchSource,reported;
         Guid liveId;
         string watchState,device;
-        bool SharingWatch=>settings["watch.enabled"] as bool? == true;
+        bool SharingWatch=>
+#if VOYAGE_TEST
+            !Smoke.Automated &&
+#endif
+            settings["watch.enabled"] as bool? == true;
         void InitWatching()
         {
             settings.Remove("Voyage.WatchingVideo.v1");
