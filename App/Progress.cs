@@ -113,7 +113,7 @@ namespace Voyage
         }
         Task SyncHistory()
         {
-            if(api.Account=="" || !points.Values.Any(x=>x.Pending && x.Retries<5))return syncing;
+            if(api.Account=="" || !points.Values.Any(x=>x.Pending))return syncing;
             if(!syncing.IsCompleted){flushAgain=true;return syncing;}
             return syncing=Drain(api,accountLife.Token);
         }
@@ -130,7 +130,7 @@ namespace Voyage
             try
             {
                 if(!Online())return;
-                foreach(var item in LocalHistory.Where(x=>x.Pending && x.Retries<5).Take(6).ToArray())
+                foreach(var item in LocalHistory.Where(x=>x.Pending).Take(6).ToArray())
                 {
                     try
                     {
@@ -147,7 +147,7 @@ namespace Voyage
                     }
                     catch(Exception) when(!ct.IsCancellationRequested)
                     {
-                        item.Retries++;Trace("history deferred "+item.Retries);
+                        item.Retries=Math.Min(5,item.Retries+1);Trace("history deferred "+item.Retries);
                     }
                     if(points.ContainsKey(item.Cid) && points[item.Cid]==item)StorePoint(item);
                 }
@@ -157,3 +157,4 @@ namespace Voyage
         }
     }
 }
+

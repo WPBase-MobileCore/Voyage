@@ -63,8 +63,7 @@
              Click="Settings" Style="{StaticResource Link}" AutomationProperties.Name="我的与设置">
       <StackPanel Orientation="Horizontal">
        <FontIcon Width="52" Glyph="&#xE713;" FontSize="19"/>
-       <Button Style="{StaticResource Link}" Click="GoHome" AutomationProperties.Name="回到首页"><FontIcon Glyph="&#xE80F;"/></Button>
-      <TextBlock Text="我的与设置"/>
+       <TextBlock Text="我的与设置"/>
       </StackPanel>
      </Button>
     </Grid>
@@ -97,31 +96,8 @@
     <Grid Grid.Row="1" x:Name="Body" Visibility="Collapsed">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
-     <Grid x:Name="StageHost">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <Grid x:Name="PageStrip" Height="44" Visibility="Collapsed">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-       <Button Click="GoBack" Padding="0" Style="{StaticResource Link}" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button>
-       <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
-        <Button x:Name="IntroLink" Content="简介" Tag="0" Click="PageClick" Style="{StaticResource Link}" Padding="6,0"/>
-        <Button x:Name="CommentsLink" Content="评论" Tag="1" Click="PageClick" Style="{StaticResource Link}" Padding="6,0"/>
-        <Button x:Name="RelatedLink" Content="推荐" Tag="2" Click="PageClick" Style="{StaticResource Link}" Padding="6,0"/>
-       </StackPanel>
-       <StackPanel Grid.Column="2" Orientation="Horizontal">
-        <Button x:Name="PagerPlay" Padding="0" Click="Toggle" Style="{StaticResource Link}" AutomationProperties.Name="暂停"><FontIcon x:Name="PagerGlyph" Glyph="&#xE769;" FontSize="17"/></Button>
-        <Button Padding="0" Click="GoHome" Style="{StaticResource Link}" AutomationProperties.Name="回到首页"><FontIcon Glyph="&#xE80F;" FontSize="18"/></Button>
-       </StackPanel>
-      </Grid>
-      <ScrollViewer x:Name="DetailScroll" Grid.Row="1" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
-                    VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" ZoomMode="Disabled" HorizontalContentAlignment="Left" VerticalContentAlignment="Stretch"
-                    HorizontalSnapPointsType="MandatorySingle" HorizontalSnapPointsAlignment="Near" IsHorizontalRailEnabled="True"
-                    SizeChanged="PageSize" ViewChanged="PageScrolled">
-       <StackPanel Orientation="Horizontal" AreScrollSnapPointsRegular="True">
-        <Grid x:Name="IntroPage">
-         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-         <Grid x:Name="IntroShelf" Grid.Row="1"/>
      <Grid x:Name="Stage" Visibility="Collapsed" Background="Black" RequestedTheme="Dark">
-
+      <Grid.RenderTransform><TranslateTransform x:Name="StageSlide"/></Grid.RenderTransform>
       <Border x:Name="VideoSurface"><MediaElement AutoPlay="False" Stretch="Uniform"/></Border>
       <draw:CanvasAnimatedControl x:Name="Overlay" IsHitTestVisible="False"/>
       <TextBlock x:Name="Caption" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,12,12,18" FontSize="18" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" IsHitTestVisible="False"/>
@@ -138,8 +114,7 @@
        <Grid Padding="0,0,0,10">
         <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#D8000000" Offset="0"/><GradientStop Color="#A0000000" Offset=".55"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Grid.Background>
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel Orientation="Horizontal"><Button x:Name="StageBack" Click="GoBack" Style="{StaticResource StageButton}" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button>
-        <Button x:Name="StageHome" Click="GoHome" Style="{StaticResource StageButton}" AutomationProperties.Name="回到首页"><FontIcon Glyph="&#xE80F;" FontSize="18"/></Button></StackPanel>
+        <StackPanel Orientation="Horizontal"><Button x:Name="StageBack" Click="GoBack" Style="{StaticResource StageButton}" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button><Button x:Name="StageHome" Click="GoHome" Style="{StaticResource StageButton}" AutomationProperties.Name="回到首页"><FontIcon Glyph="&#xE80F;" FontSize="18"/></Button></StackPanel>
         <TextBlock x:Name="StageTitle" Grid.Column="1" VerticalAlignment="Center" FontSize="16" TextTrimming="CharacterEllipsis" Margin="4,0"/>
         <StackPanel x:Name="TopTools" Grid.Column="2" Orientation="Horizontal"/>
         <Button Grid.Column="3" Click="ToggleDanmaku" Style="{StaticResource StageButton}" AutomationProperties.Name="弹幕开关" ToolTipService.ToolTip="弹幕开关"><FontIcon x:Name="DanmakuGlyph" Glyph="&#xE8F2;" FontSize="18"/></Button>
@@ -186,17 +161,17 @@
        <TextBlock x:Name="GestureText" FontSize="18" Foreground="White"/>
       </Border>
      </Grid>
-        </Grid>
-        <Grid x:Name="CommentsPage" Visibility="Collapsed"/>
-        <Grid x:Name="RelatedPage" Visibility="Collapsed"/>
-       </StackPanel>
-      </ScrollViewer>
-     </Grid>
      <Grid x:Name="DetailRegion" Grid.Row="1">
       <Pivot x:Name="DetailPivot" Visibility="Collapsed" SelectionChanged="DetailTab">
-       <PivotItem x:Name="VideoTab" Header="简介" Margin="0"><Grid x:Name="WideShelf"/></PivotItem>
-       <PivotItem x:Name="CommentTab" Header="评论" Margin="0"><Grid x:Name="WideComments"><local:ChannelView x:Name="CommentFeed"/></Grid></PivotItem>
-       <PivotItem Header="推荐" Margin="0"><Grid x:Name="WideRelated"><local:ChannelView x:Name="RelatedFeed"/></Grid></PivotItem>
+       <Pivot.LeftHeader>
+        <Button x:Name="PagerBack" Width="44" Height="42" MinHeight="0" Padding="0" Click="GoBack" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button>
+       </Pivot.LeftHeader>
+       <Pivot.RightHeader>
+        <StackPanel Orientation="Horizontal"><Button x:Name="PagerPlay" Width="40" Height="42" MinHeight="0" Padding="0" Click="Toggle" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="暂停"><FontIcon x:Name="PagerGlyph" Glyph="&#xE769;" FontSize="17"/></Button><Button x:Name="PagerHome" Width="40" Height="42" MinHeight="0" Padding="0" Click="GoHome" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="回到首页"><FontIcon Glyph="&#xE80F;" FontSize="18"/></Button></StackPanel>
+       </Pivot.RightHeader>
+       <PivotItem x:Name="VideoTab" Header="简介" Margin="0"/>
+       <PivotItem x:Name="CommentTab" Header="评论" Margin="0"><local:ChannelView x:Name="CommentFeed"/></PivotItem>
+       <PivotItem Header="推荐" Margin="0"><local:ChannelView x:Name="RelatedFeed"/></PivotItem>
       </Pivot>
       <Grid x:Name="PlainDetail">
        <Grid x:Name="Shelf" Margin="12,0">
@@ -287,6 +262,13 @@
       </Button>
      </Grid>
      <Image x:Name="QR" Width="184" Height="184" Visibility="Collapsed" Margin="0,8"/>
+     <TextBlock Text="MobileCore" FontSize="20" Margin="0,16,0,6"/>
+     <TextBlock x:Name="SocialLoginText" Text="正在检查授权…" TextWrapping="Wrap" Opacity=".7"/>
+     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+      <Button x:Name="SocialSignInButton" Content="登录" Click="SocialSignIn"/>
+      <Button x:Name="SocialSignOutButton" Content="退出" Click="SocialSignOut" Visibility="Collapsed" Margin="8,0,0,0"/>
+      <Button Content="观看状态" Click="SocialConfigure" Margin="8,0,0,0"/>
+     </StackPanel>
      <StackPanel Orientation="Horizontal" Margin="0,26,0,12">
       <FontIcon Glyph="&#xE80F;" FontSize="18" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
       <TextBlock Text="启动与外观" FontSize="21" Margin="10,0,0,0"/>
@@ -339,3 +321,4 @@
   </Border>
  </Grid>
 </Page>
+

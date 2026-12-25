@@ -75,7 +75,7 @@ namespace Voyage
                 detail.Share=CurrentVideoShare;
                 detail.Restart=()=>Begin(a,c,episode,0,pageNo,partTitle,Field(info,"pic"),hint);
                 detail.Tools=()=>{
-                    VideoActions(a,owner,(int?)info["copyright"]==2?1:2);
+                    VideoActions(a,owner,(int?)info["copyright"]==2?1:2,Tally(info.SelectToken("stat.like"),"点赞"),Tally(info.SelectToken("stat.coin"),"投币"),Tally(info.SelectToken("stat.favorite"),"收藏"));
                     Link("分享",()=>ShareVideoAsync(CurrentVideoShare,false));
                     Link("链接",()=>CopyVideoLinkAsync(CurrentVideoShare));
                     Link("Social",()=>ShareVideoAsync(CurrentVideoShare,true));Link("观看状态",ConfigureWatching);
@@ -341,3 +341,4 @@ namespace Voyage
         }
     }
 }
+

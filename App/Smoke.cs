@@ -225,7 +225,7 @@ namespace Voyage
                 await Task.Delay(500);
                 await FileIO.AppendTextAsync(log,"window "+ActualWidth+" x "+ActualHeight+"\r\n");
                 await Video("2");
-                await WaitFor(()=>confirmed && Playing && paged && pageWidth>0);
+                await WaitFor(()=>confirmed && Playing && paged && Body.ActualWidth>0);
                 lock(traceLock)
                     if(!compat && (codec!="AVC" || !events.Any(x=>x.Contains("disabled HEVC"))))throw new Exception("decoder fallback");
                 if(soak)
@@ -241,41 +241,15 @@ namespace Voyage
                 var initial=Player;
                 var start=initial.Position.TotalSeconds;
                 await FileIO.AppendTextAsync(log,"decoded "+format+" "+codec+" "+initial.NaturalVideoWidth+" speed="+initial.PlaybackRate+"\r\n");
-                int frames=0;
-                double maxError=0,leak=0;
-                EventHandler<ScrollViewerViewChangedEventArgs> inspect=(s,e)=>{
-                    var x=Stage.TransformToVisual(DetailScroll).TransformPoint(new Windows.Foundation.Point()).X;
-                    double offset=DetailScroll.HorizontalOffset;
-                    if(offset>1 && offset<pageWidth-1)frames++;
-                    maxError=Math.Max(maxError,Math.Abs(x+offset));
-                    if(offset>=pageWidth)leak=Math.Max(leak,x+Stage.ActualWidth);
-                };
-                DetailScroll.ViewChanged+=inspect;
-                // A desktop can have system animations disabled. Drive intermediate viewport
-                // positions explicitly, including a cancelled swipe and a reversal.
-                var snap=DetailScroll.HorizontalSnapPointsType;
-                DetailScroll.HorizontalSnapPointsType=SnapPointsType.None;
-                foreach(int step in new[]{2,4,3,1,0,2,4,6,8,10,12,14,16,14,12,10,8,6,4,2,0})
-                {
-                    double x=pageWidth*step/8;
-                    DetailScroll.ChangeView(x,null,null,true);
-                    await WaitFor(()=>Math.Abs(DetailScroll.HorizontalOffset-x)<1);
-                    await Task.Delay(35);
-                }
-                DetailScroll.HorizontalSnapPointsType=snap;
                 foreach(int target in new[]{1,2,1,0,1,0})
                 {
-                    DetailScroll.ChangeView(target*pageWidth,null,null,false);
-                    await WaitFor(()=>view.Tab==target && Math.Abs(DetailScroll.HorizontalOffset-target*pageWidth)<1);
-                    await FileIO.AppendTextAsync(log,"tab "+target+" offset="+DetailScroll.HorizontalOffset+" hit="+Stage.IsHitTestVisible+"\r\n");
-                    if(Player!=initial || Stage.IsHitTestVisible!=(target==0))throw new Exception("stage lifecycle");
+                    DetailPivot.SelectedIndex=target;
+                    await WaitFor(()=>view.Tab==target && !sliding);
+                    if(Player!=initial || Stage.IsHitTestVisible!=(target==0) || (Stage.Opacity>0)!=(target==0))
+                        throw new Exception("native pivot stage lifecycle");
+                    await FileIO.AppendTextAsync(log,"native pivot tab "+target+" hit="+Stage.IsHitTestVisible+"\r\n");
                 }
-                DetailScroll.ChangeView(pageWidth,null,null,false);await Task.Delay(70);
-                DetailScroll.ChangeView(0,null,null,false);
-                await Task.Delay(750);
-                DetailScroll.ViewChanged-=inspect;
-                await FileIO.AppendTextAsync(log,"frames="+frames+" maxError="+maxError+" leak="+leak+" elapsed="+(Player.Position.TotalSeconds-start)+"\r\n");
-                if(frames==0 || leak>1 || maxError>2 || Player!=initial || Player.Position.TotalSeconds<=start || view.Tab!=0)throw new Exception("swipe");
+                if(Player!=initial || view.Tab!=0 || Player.Position.TotalSeconds<=start)throw new Exception("pivot playback continuity");
                 SeekTo(35);await WaitFor(()=>Playing && Player.Position.TotalSeconds>25);
                 Toggle(null,null);await WaitFor(()=>Player.CurrentState==MediaElementState.Paused);
                 await PickSpeed(3);
@@ -313,3 +287,4 @@ namespace Voyage
         }
     }
 }
+

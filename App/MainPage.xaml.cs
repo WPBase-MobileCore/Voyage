@@ -113,10 +113,10 @@ namespace Voyage
             if (share == null) return;
             var token=page.Token;
             string envelope=null;
-            if(social && settings["watch.login"] as bool? == true){
+            if(social){
                 using(var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(8)))
                     try{envelope=await MegaApp.Sdk.Uwp.CardDraft.CreateAsync(this.social,share.Card,timeout.Token);}
-                    catch{Toast("无法保存私有分享草稿，将使用本地卡片");}
+                    catch{Toast("未能创建私有分享草稿，将使用本地卡片");}
             }
             token.ThrowIfCancellationRequested();
             if(share!=CurrentVideoShare)return;
@@ -281,30 +281,35 @@ namespace Voyage
         }
         void ResetTabs()
         {
+            StopStageSlide();
             CommentFeed.ClearPage();RelatedFeed.ClearPage();
             commentsLoaded=relatedLoaded=false;
         }
         void ArrangeTabs()
         {
             bool video=view.VideoId!=0;
+            if(video && VideoTab.Content==null){PlainDetail.Children.Remove(Shelf);VideoTab.Content=Shelf;}
+            else if(!video && VideoTab.Content!=null){VideoTab.Content=null;PlainDetail.Children.Add(Shelf);}
             PlainDetail.Visibility=video?Off:On;
             DetailPivot.Visibility=video?On:Off;
             if(!video)return;
             CommentTab.Header=view.Comments==""||view.Comments=="0"?"评论":"评论 "+view.Comments;
-            if(!paged)DetailPivot.SelectedIndex=view.Tab;
+            if(DetailPivot.SelectedIndex!=view.Tab)DetailPivot.SelectedIndex=view.Tab;
             SelectTab(view.Tab);
         }
         void DetailTab(object sender,SelectionChangedEventArgs e)
         {
             if(view==null || view.VideoId==0 || DetailPivot.SelectedIndex<0)return;
-            if(!paged && !full && view.Tab!=DetailPivot.SelectedIndex)SelectTab(DetailPivot.SelectedIndex);
+            if(!full && view.Tab!=DetailPivot.SelectedIndex)SelectTab(DetailPivot.SelectedIndex);
         }
         async void SelectTab(int selected)
         {
+            if(view==null || view.VideoId==0 || selected<0)return;
             long pivotAid=view.VideoId;
+            if(!swiping)swipeOrigin=view.Tab;
             view.Tab=selected;
             if(mobile && Stage.Visibility==On)FollowOrientation();
-            Layout();
+            Layout();SlideStage();
             if(selected==0 || (selected==1?commentsLoaded:relatedLoaded))return;
             try
             {
@@ -466,3 +471,4 @@ namespace Voyage
         internal DateTimeOffset UpdatedAt { get; set; }
     }
 }
+

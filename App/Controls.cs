@@ -46,55 +46,72 @@ namespace Voyage
             else if(landscape && !leaving && (!Paging || view.Tab==0)){SetFull(true);turned=true;}
             else if(!landscape && full && turned)SetFull(false);
         }
-        // A single, non-virtualized viewport owns the complete stage throughout a swipe.
-        // Only lists move between hosts on a layout change. Player stays in IntroPage.
+        // On narrow screens a video, its comments and its recommendations are three full pages. The player cannot be
+        // moved into the first page, because re-parenting it would stop playback, so it follows that page instead.
+        const double PagerHeader=42;
         bool Paging=>view!=null && view.VideoId!=0;
-        bool paged,aligning;
-        double pageWidth;
-        void PageSize(object sender,SizeChangedEventArgs e)
+        bool paged,sliding,swiping;
+        int swipeOrigin;
+        DateTime slideEnd;
+        ScrollViewer pager;
+        void FindPager()
         {
-            SizePages(e.NewSize.Width);
+            if(pager!=null || (pager=ChannelView.FindScrollViewer(DetailPivot))==null)return;
+            pager.DirectManipulationStarted+=(s,e)=>{swipeOrigin=DetailPivot.SelectedIndex;swiping=true;SlideStage();};
+            pager.DirectManipulationCompleted+=(s,e)=>{swiping=false;SlideStage();};
+            pager.ViewChanged+=(s,e)=>{if(paged && e.IsIntermediate)SlideStage();};
         }
-        void SizePages(double width)
+        void SlideStage()
         {
-            if(width<=0 || RelatedPage==null)return;
-            pageWidth=IntroPage.Width=CommentsPage.Width=RelatedPage.Width=width;
-            aligning=true;
-            _=Dispatcher.RunAsync(CoreDispatcherPriority.Low,()=>{
-                if(pageWidth!=width)return;
-                DetailScroll.ChangeView(paged && Paging?view.Tab*width:0,null,null,true);
-                aligning=false;
-                PageVisibility();
-            });
+            slideEnd=DateTime.UtcNow.AddMilliseconds(400);
+            FindPager();
+            if(sliding || !paged)return;
+            sliding=true;CompositionTarget.Rendering+=SlideFrame;
         }
-        void PageClick(object sender,RoutedEventArgs e)
+        void SetStagePresentation(double x,bool shown,bool interactive)
         {
-            if(paged)DetailScroll.ChangeView(int.Parse((string)((Button)sender).Tag)*pageWidth,null,null,false);
+            StageSlide.X=x;
+            Stage.Opacity=shown?1:0;
+            Stage.IsHitTestVisible=interactive;
+            barrage.Hidden=!shown;
         }
-        void PageScrolled(object sender,ScrollViewerViewChangedEventArgs e)
+        void SlideFrame(object sender,object e)
         {
-            if(!paged || pageWidth<=0 || aligning || !Paging)return;
-            PageVisibility();
-            if(!e.IsIntermediate)
+            if(paged && (swiping || DateTime.UtcNow<slideEnd))
             {
-                int tab=Math.Max(0,Math.Min(2,(int)Math.Round(DetailScroll.HorizontalOffset/pageWidth)));
-                if(tab!=view.Tab)SelectTab(tab);
+                var selected=DetailPivot.SelectedIndex;
+                double width=Body.ActualWidth;
+                double x=width;
+                try { x=VideoTab.TransformToVisual(Body).TransformPoint(new Windows.Foundation.Point()).X; }
+                catch(InvalidOperationException) {}
+                // Pivot can virtualize its non-selected item at x=0. That is not a visible video.
+                bool visible=width>0 && VideoTab.ActualWidth>0 && Math.Abs(x)<width-.5 &&
+                    (selected==0 || Math.Abs(x)>1) &&
+                    (selected==0 || swipeOrigin==0 || swiping);
+                SetStagePresentation(x,visible,false);
+                return;
             }
+            CompositionTarget.Rendering-=SlideFrame;sliding=false;
+            RestStage();
         }
-        void PageVisibility()
+        void RestStage()
         {
-            if(barrage==null)return;
-            bool hidden=paged && pageWidth>0 && DetailScroll.HorizontalOffset>=pageWidth-.5;
-            Stage.IsHitTestVisible=!hidden;
-            barrage.Hidden=hidden;
+            bool visible=!paged || DetailPivot.SelectedIndex==0;
+            SetStagePresentation(visible?0:Body.ActualWidth,visible,visible);
         }
-        void Place(Panel host,params FrameworkElement[] tools)
+        void StopStageSlide()
+        {
+            if(sliding)CompositionTarget.Rendering-=SlideFrame;
+            sliding=swiping=false;
+            RestStage();
+        }
+        static void Place(Panel host,params FrameworkElement[] tools)
         {
             foreach(var tool in tools)
             {
-                var from=tool.Parent as Panel??new Panel[]{IntroShelf,WideShelf,PlainDetail,WideComments,CommentsPage,WideRelated,RelatedPage,WideTools,TopTools}.FirstOrDefault(p=>p.Children.Contains(tool));
+                var from=(Panel)tool.Parent;
                 if(from==host)continue;
-                from?.Children.Remove(tool);host.Children.Add(tool);
+                from.Children.Remove(tool);host.Children.Add(tool);
             }
         }
         void Layout()
@@ -105,32 +122,23 @@ namespace Voyage
             bool tall=watching && !full && !wide;
             ArrangeShell();
             Header.Visibility=full || tall?Off:On;
+            DetailRegion.Visibility=full?Off:On;
             Body.ColumnDefinitions[1].Width=new GridLength(wide?Math.Max(280,Math.Min(480,ActualWidth*.4)):0);
-            bool changed=paged!=(tall && Paging);
-            paged=tall && Paging;
-            StageHost.Visibility=watching?On:Off;
-            Grid.SetRowSpan(StageHost,full||wide||paged?2:1);
-            StageHost.Height=tall && !paged?StageHeight():double.NaN;
-            DetailRegion.Visibility=full || paged?Off:On;
+            Grid.SetRowSpan(Stage,full||wide?2:1);
             Grid.SetColumn(DetailRegion,wide?1:0);
-            Grid.SetRow(DetailRegion,wide?0:1);
-            Grid.SetRowSpan(DetailRegion,wide?2:1);
-            IntroPage.RowDefinitions[0].Height=paged?new GridLength(StageHeight()):new GridLength(1,GridUnitType.Star);
-            IntroPage.RowDefinitions[1].Height=paged?new GridLength(1,GridUnitType.Star):new GridLength(0);
-            CommentsPage.Visibility=RelatedPage.Visibility=PageStrip.Visibility=paged?On:Off;
-            DetailScroll.HorizontalScrollMode=paged?ScrollMode.Enabled:ScrollMode.Disabled;
-            Place(paged?IntroShelf:Paging?WideShelf:PlainDetail,Shelf);
-            Place(paged?CommentsPage:WideComments,CommentFeed);
-            Place(paged?RelatedPage:WideRelated,RelatedFeed);
-            if(changed || pageWidth==0)SizePages(DetailScroll.ActualWidth);
-            if(Paging && !paged && !full && DetailPivot.SelectedIndex!=view.Tab)DetailPivot.SelectedIndex=view.Tab;
-            PagerPlay.Visibility=paged && view.Tab>0?On:Off;
-            if(paged)
-            {
-                int i=0;
-                foreach(var link in new[]{IntroLink,CommentsLink,RelatedLink})link.Opacity=view.Tab==i++?1:.56;
-            }
-            PageVisibility();
+            paged=tall && Paging;
+            Grid.SetRow(DetailRegion,wide || paged?0:1);
+            Grid.SetRowSpan(DetailRegion,wide || paged?2:1);
+            Stage.Height=tall?StageHeight():double.NaN;
+            Stage.Margin=new Thickness(0,paged?PagerHeader:0,0,0);
+            Canvas.SetZIndex(Stage,paged?1:0);
+            Shelf.Margin=new Thickness(12,paged?Stage.Height:0,12,0);
+            PagerHome.Visibility=PagerBack.Visibility=paged?On:Off;
+            PagerPlay.Visibility=paged && DetailPivot.SelectedIndex>0?On:Off;
+            Body.Clip=new RectangleGeometry { Rect=new Windows.Foundation.Rect(0,0,Math.Max(0,Body.ActualWidth),Math.Max(0,Body.ActualHeight)) };
+            if(!paged && sliding)StopStageSlide();
+            else if(!sliding)RestStage();
+            if(paged)FindPager();
 
             float scale=tall && ActualWidth<500?.8f:1;
             barrage.Scale=scale;
@@ -164,6 +172,7 @@ namespace Voyage
         void LeaveStage()
         {
             if(full)SetFull(false);
+            StopStageSlide();
             controlTimer.Stop();ShowPointer(true);
             if(mobile)DisplayInformation.AutoRotationPreferences=DisplayOrientations.None;
             turned=leaving=false;
@@ -441,3 +450,4 @@ namespace Voyage
         void VolumeClosed(object sender,object e){menuOpen=false;Reveal();}
     }
 }
+

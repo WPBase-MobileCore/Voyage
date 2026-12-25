@@ -163,8 +163,7 @@ namespace Voyage
         {
             if(Viewer.Visibility==On)ClosePhotos();
             if(Prefs.Visibility==On)CloseSettings();
-            ResetTabs();
-            await Guard(()=>Navigate(Home,true,HomeSection));
+            await Guard(()=>Navigate(Home,false,HomeSection));
         }
         async void Find(object sender,RoutedEventArgs e)=>await Guard(()=>Navigate(SearchRoute));
         async void GoBack(object sender,RoutedEventArgs e)
@@ -179,10 +178,12 @@ namespace Voyage
                 if(history.Count==0){await Navigate(current);return;}
                 int ticket=++navigation;
                 page.Cancel();await StopMedia();
-                if(ticket!=navigation)return;
-                Display(history.Pop());
+                if(ticket!=navigation || history.Count==0)return;
+                var previous=history.Pop();
+                Display(previous);
                 if(view.Restart!=null)await view.Restart();
             });
         }
     }
 }
+
