@@ -18,6 +18,7 @@ namespace Voyage
         readonly SemaphoreSlim socialGate=new SemaphoreSlim(1);
         string socialSubject;
         bool watchAuthorized;
+        string[] watchAllowedTypes=new string[0];
         bool socialDialog;
         static readonly string[] WatchTypes={"bilibili.video.watching","bilibili.episode.watching","bilibili.live.watching"};
         static readonly string[] WatchAudiences={"","self","friends","public"};
@@ -39,9 +40,10 @@ namespace Voyage
                 try
                 {
                     var cfg=await social.GetAppSharingAsync(CancellationToken.None);
+                    watchAllowedTypes=WatchTypes.Where(t=>cfg.Find(t)?.RealtimeEnabled==true).ToArray();
                     watchAuthorized=settings["watch.enabled"] as bool? == true &&
                         (string)settings["watch.subject"]==socialSubject && cfg.Account.ActivitySharingEnabled &&
-                        WatchTypes.Any(t=>cfg.Find(t)?.RealtimeEnabled==true);
+                        watchAllowedTypes.Length>0;
                 }
                 catch { watchAuthorized=false; }
                 return true;
@@ -154,7 +156,8 @@ namespace Voyage
                 if(selected==0){Toast("已停止上报");return;}
                 if(!cfg.Account.ActivitySharingEnabled){Toast("请先在 Social 隐私设置中开启活动共享");return;}
                 settings["watch.enabled"]=true;settings["watch.subject"]=socialSubject;
-                watchAuthorized=true;
+                watchAllowedTypes=WatchTypes.Where(t=>cfg.Find(t)?.RealtimeEnabled==true).ToArray();
+                watchAuthorized=watchAllowedTypes.Length>0;
                 if(Playing)ReportWatching("active");
                 Toast("已设置观看状态");
             }
@@ -179,7 +182,7 @@ namespace Voyage
                         liveId=Guid.Empty;reported=null;
                         if(state=="ended")return;
                     }
-                    if(!SharingWatch||source!=watchSource)return;
+                    if(!SharingWatch||source!=watchSource||!watchAllowedTypes.Contains(source.Type+".watching"))return;
                     watchState=state;pulse.Start();
                     if(liveId==Guid.Empty){
                         var started=await social.StartActivityAsync(new MegaActivityStartRequest{
