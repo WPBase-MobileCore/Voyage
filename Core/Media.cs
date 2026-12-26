@@ -112,7 +112,7 @@ namespace Voyage
                                 throw new IOException("Range "+(int)res.StatusCode);
                             var bytes=new byte[size];
                             using(var stream=await res.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                            using(stop.Token.Register(stream.Dispose))
+                            using(stop.Token.Register(()=>{try{stream.Dispose();}catch(IOException){}catch(ObjectDisposedException){}}))
                             {
                                 int pos=0;
                                 while(pos<size)
@@ -124,7 +124,7 @@ namespace Voyage
                             }
                             stop.Token.ThrowIfCancellationRequested();
                             lock(history){if(history.Count>=96)history.Clear();history[url.Host]=-1;}
-                            log?.Invoke(url.Host+" 206 "+start+"+"+size);
+                            log?.Invoke("range 206 "+start+"+"+size);
                             return bytes;
                         }
                     }
@@ -133,8 +133,8 @@ namespace Voyage
                 {
                     ct.ThrowIfCancellationRequested();
                     lock(history){if(history.Count>=96)history.Clear();history[url.Host]=20;}
-                    last=url.Host+" "+(e is OperationCanceledException?"连接超时":e.Message);
-                    log?.Invoke(url.Host+" "+(e is IOException?e.Message:e.GetType().Name));
+                    last=e is OperationCanceledException?"连接超时":"媒体分段请求失败";
+                    log?.Invoke("range "+e.GetType().Name+" "+e.HResult);
                 }
             }
             throw new Fault(Failure.Media,last);
@@ -248,6 +248,7 @@ namespace Voyage
         }
         public static byte[] AnnexB(byte[] b,int p,int length,int prefix,byte[] init)
         {
+            if(prefix<1 || prefix>4 || p<0 || length<=0 || length>b.Length-p)throw new InvalidDataException("NAL 范围错误");
             int end=checked(p+length);
             if(prefix==4)
             {
@@ -270,6 +271,7 @@ namespace Voyage
                 if(init!=null) dst.Write(init,0,init.Length);
                 while(p<end)
                 {
+                    if(end-p<prefix)throw new InvalidDataException("NAL 长度错误");
                     int size=0;
                     for(int i=0;i<prefix;i++) size=checked(size*256+b[p++]);
                     if(size<=0 || size>end-p) throw new InvalidDataException("NAL 长度错误");

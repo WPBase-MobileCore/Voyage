@@ -93,15 +93,38 @@
      </Button>
     </Grid>
     <ContentControl Grid.Row="1" x:Name="ChannelHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False"/>
-    <Grid Grid.Row="1" x:Name="Body" Visibility="Collapsed">
+    <Grid Grid.Row="1" x:Name="DetailHost" Visibility="Collapsed">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
+     <Grid x:Name="DetailRegion">
+      <Pivot x:Name="DetailPivot" Visibility="Collapsed" SelectionChanged="DetailTab">
+       <Pivot.LeftHeader>
+        <Button x:Name="PagerBack" Width="44" Height="42" MinHeight="0" Padding="0" Click="GoBack" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button>
+       </Pivot.LeftHeader>
+       <Pivot.RightHeader>
+        <StackPanel Orientation="Horizontal"><Button x:Name="PagerPlay" Width="40" Height="42" MinHeight="0" Padding="0" Click="Toggle" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="暂停"><FontIcon x:Name="PagerGlyph" Glyph="&#xE769;" FontSize="17"/></Button><Button x:Name="PagerHome" Width="40" Height="42" MinHeight="0" Padding="0" Click="GoHome" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="回到首页"><FontIcon Glyph="&#xE80F;" FontSize="18"/></Button></StackPanel>
+       </Pivot.RightHeader>
+       <PivotItem x:Name="VideoTab" Header="简介" Margin="0"/>
+       <PivotItem x:Name="CommentTab" Header="评论" Margin="0"/>
+       <PivotItem x:Name="RelatedTab" Header="推荐" Margin="0"/>
+      </Pivot>
+     </Grid>
+     <!-- The native scroll presenter translates the whole first page. The decoder
+          stays in Body even while the wide Pivot hosts the three detail feeds. -->
+     <ScrollViewer x:Name="DetailPager" Grid.Row="1" HorizontalScrollMode="Disabled"
+                   VerticalScrollMode="Disabled" HorizontalScrollBarVisibility="Hidden"
+                   VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled"
+                   HorizontalSnapPointsType="MandatorySingle" HorizontalSnapPointsAlignment="Near"
+                   HorizontalContentAlignment="Left" VerticalContentAlignment="Stretch"
+                   SizeChanged="PagerSizeChanged" ViewChanged="PagerChanged">
+      <StackPanel Orientation="Horizontal" AreScrollSnapPointsRegular="True">
+       <Grid x:Name="Body">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
      <Grid x:Name="Stage" Visibility="Collapsed" Background="Black" RequestedTheme="Dark">
-      <Grid.RenderTransform><TranslateTransform x:Name="StageSlide"/></Grid.RenderTransform>
       <Border x:Name="VideoSurface"><MediaElement AutoPlay="False" Stretch="Uniform"/></Border>
       <draw:CanvasAnimatedControl x:Name="Overlay" IsHitTestVisible="False"/>
       <TextBlock x:Name="Caption" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,12,12,18" FontSize="18" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" IsHitTestVisible="False"/>
-      <Grid x:Name="Touch" Background="Transparent" ManipulationMode="TranslateX,TranslateY"/>
+      <Grid x:Name="Touch" Background="Transparent" ManipulationMode="System" IsDoubleTapEnabled="False"/>
       <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40,0">
        <ProgressRing x:Name="Waiting" Width="36" Height="36" Foreground="White" IsHitTestVisible="False"/>
        <StackPanel x:Name="StageNote" Visibility="Collapsed" Margin="0,8,0,0">
@@ -161,19 +184,7 @@
        <TextBlock x:Name="GestureText" FontSize="18" Foreground="White"/>
       </Border>
      </Grid>
-     <Grid x:Name="DetailRegion" Grid.Row="1">
-      <Pivot x:Name="DetailPivot" Visibility="Collapsed" SelectionChanged="DetailTab">
-       <Pivot.LeftHeader>
-        <Button x:Name="PagerBack" Width="44" Height="42" MinHeight="0" Padding="0" Click="GoBack" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button>
-       </Pivot.LeftHeader>
-       <Pivot.RightHeader>
-        <StackPanel Orientation="Horizontal"><Button x:Name="PagerPlay" Width="40" Height="42" MinHeight="0" Padding="0" Click="Toggle" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="暂停"><FontIcon x:Name="PagerGlyph" Glyph="&#xE769;" FontSize="17"/></Button><Button x:Name="PagerHome" Width="40" Height="42" MinHeight="0" Padding="0" Click="GoHome" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="回到首页"><FontIcon Glyph="&#xE80F;" FontSize="18"/></Button></StackPanel>
-       </Pivot.RightHeader>
-       <PivotItem x:Name="VideoTab" Header="简介" Margin="0"/>
-       <PivotItem x:Name="CommentTab" Header="评论" Margin="0"><local:ChannelView x:Name="CommentFeed"/></PivotItem>
-       <PivotItem Header="推荐" Margin="0"><local:ChannelView x:Name="RelatedFeed"/></PivotItem>
-      </Pivot>
-      <Grid x:Name="PlainDetail">
+        <Grid x:Name="PlainDetail" Grid.Row="1">
        <Grid x:Name="Shelf" Margin="12,0">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <ListView x:Name="Items" ItemTemplateSelector="{StaticResource EntryTemplates}" IsItemClickEnabled="True" SelectionMode="None" ItemClick="OpenItem">
@@ -244,8 +255,12 @@
          <Button Grid.Column="1" x:Name="SendButton" Content="发送" Click="Send" Margin="6,0,0,0" VerticalAlignment="Stretch"/>
         </Grid>
        </Grid>
-      </Grid>
-     </Grid>
+        </Grid>
+       </Grid>
+       <Grid x:Name="CommentPage" Visibility="Collapsed"><local:ChannelView x:Name="CommentFeed"/></Grid>
+       <Grid x:Name="RelatedPage" Visibility="Collapsed"><local:ChannelView x:Name="RelatedFeed"/></Grid>
+      </StackPanel>
+     </ScrollViewer>
     </Grid>
     <ProgressBar Grid.Row="1" Height="3" VerticalAlignment="Top" x:Name="Busy" Visibility="Collapsed" IsHitTestVisible="False" Foreground="{ThemeResource SystemControlBackgroundAccentBrush}"/>
    </Grid>
@@ -303,7 +318,7 @@
      </Grid>
      <TextBlock Margin="0,7,0,0" Opacity=".65" FontSize="13" TextWrapping="Wrap" Text="启动应用或点按首页图标时打开所选页面。"/>
      <CheckBox x:Name="HomeRefresh" Content="首页显示刷新按钮（下拉也可刷新）" Margin="0,6,0,0" Checked="RefreshPreference" Unchecked="RefreshPreference"/>
-     <CheckBox x:Name="GesturePreference" Content="启用视频手势（双击播放 / 暂停）" Margin="0,0,0,4" Checked="GesturePreferenceChanged" Unchecked="GesturePreferenceChanged"/>
+     <CheckBox x:Name="GesturePreference" Content="横屏全屏手势（进度、音量、双击播放 / 暂停）" Margin="0,0,0,4" Checked="GesturePreferenceChanged" Unchecked="GesturePreferenceChanged"/>
      <StackPanel Orientation="Horizontal" Margin="0,22,0,12">
       <FontIcon Glyph="&#xE80A;" FontSize="18" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
       <TextBlock Text="动态磁贴" FontSize="21" Margin="10,0,0,0"/>
@@ -316,14 +331,50 @@
       <FontIcon Glyph="&#xE8F2;" FontSize="18" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
       <TextBlock Text="弹幕" FontSize="21" Margin="10,0,0,0"/>
      </StackPanel>
-     <Slider Header="不透明度" x:Name="Alpha" Minimum="10" Maximum="100"/>
-     <Slider Header="字号" x:Name="Font" Minimum="12" Maximum="38"/>
-     <Slider Header="速度（像素 / 秒）" x:Name="Velocity" Minimum="45" Maximum="260"/>
-     <Slider Header="密度（最多行数）" x:Name="Density" Minimum="1" Maximum="16"/>
-     <TextBox x:Name="Filter" Header="屏蔽词" PlaceholderText="多个词用逗号分隔"/>
-     <TextBlock Text="bilibili re:uwp 1.4.1.0  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
+     <Button Click="OpenBarrage" HorizontalAlignment="Stretch" Content="弹幕与字幕设置" />
+     <TextBlock Text="bilibili re:uwp 1.5.1.0  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
     </StackPanel>
    </ScrollViewer>
+   <Grid x:Name="BarragePrefs" Visibility="Collapsed" MaxWidth="560">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <StackPanel Orientation="Horizontal" Margin="8,8,8,4">
+     <Button Style="{StaticResource Link}" Click="GoBack" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;"/></Button>
+     <TextBlock Text="弹幕与字幕" FontSize="23" VerticalAlignment="Center" Margin="8,0,0,0"/>
+    </StackPanel>
+    <Border Grid.Row="1" x:Name="SampleHost" Height="70" Margin="16,4,16,8" Background="#FF738297" AutomationProperties.Name="文字效果预览"/>
+    <ScrollViewer Grid.Row="2" x:Name="BarrageScroll">
+     <StackPanel Margin="16,0,16,24">
+      <ComboBox x:Name="BarrageFont" Header="弹幕字体" HorizontalAlignment="Stretch"/>
+      <CheckBox x:Name="BarrageBold" Content="粗体"/>
+      <Slider Header="字号" x:Name="Font" Minimum="12" Maximum="38"/>
+      <Slider Header="不透明度 (%)" x:Name="Alpha" Minimum="10" Maximum="100"/>
+      <ComboBox x:Name="RimColor" Header="描边颜色" HorizontalAlignment="Stretch">
+       <x:String>自动对比</x:String><x:String>黑色</x:String><x:String>白色</x:String><x:String>深蓝</x:String><x:String>深紫</x:String>
+      </ComboBox>
+      <Slider Header="描边粗细 (%) · 0 为关闭" x:Name="RimSize" Minimum="0" Maximum="200" StepFrequency="10"/>
+      <TextBlock Text="排布与速度" FontSize="20" Margin="0,16,0,10"/>
+      <Slider Header="速度（有效像素 / 秒）" x:Name="Velocity" Minimum="45" Maximum="260"/>
+      <Slider Header="滚动区域（从顶部起，%）" x:Name="RollingArea" Minimum="10" Maximum="100" StepFrequency="5"/>
+      <CheckBox x:Name="AutoDensity" Content="按可用高度自动决定行数"/>
+      <Slider Header="密度（最多行数）" x:Name="Density" Minimum="1" Maximum="16"/>
+      <Slider Header="同一行的弹幕间距" x:Name="RollingGap" Minimum="0" Maximum="100" StepFrequency="5"/>
+      <Slider Header="固定弹幕停留时间（秒）" x:Name="StillTime" Minimum="1" Maximum="12"/>
+      <TextBlock Text="显示与过滤" FontSize="20" Margin="0,16,0,6"/>
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <CheckBox x:Name="RollOn" Content="滚动"/><CheckBox x:Name="ReverseOn" Content="反向" Grid.Column="1"/>
+       <CheckBox x:Name="TopOn" Content="顶部固定" Grid.Row="1"/><CheckBox x:Name="BottomOn" Content="底部固定" Grid.Column="1" Grid.Row="1"/>
+      </Grid>
+      <CheckBox x:Name="ColorOn" Content="显示彩色弹幕"/>
+      <TextBox x:Name="Filter" Header="屏蔽词" MaxLength="2000" PlaceholderText="多个词用逗号分隔"/>
+      <TextBlock Text="字幕" FontSize="20" Margin="0,20,0,10"/>
+      <Slider Header="字幕字号" x:Name="SubtitleSize" Minimum="12" Maximum="38"/>
+      <CheckBox x:Name="ProtectCaption" Content="弹幕避让字幕区域"/>
+      <Button Content="恢复默认样式（保留屏蔽词）" Click="ResetBarrage" Margin="0,16,0,0"/>
+     </StackPanel>
+    </ScrollViewer>
+   </Grid>
    <ScrollViewer x:Name="SocialPrefs" Visibility="Collapsed">
     <StackPanel Margin="16,14" MaxWidth="550">
      <Grid Margin="0,0,0,20">

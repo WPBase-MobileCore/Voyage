@@ -33,7 +33,7 @@ static class Regression
                     _=>throw new Exception(uri.AbsolutePath)};
                 return Task.FromResult(new HttpResponseMessage{Content=new StringContent("{code:0,data:"+json+"}")});
             }
-            if(uri.Host=="offline.invalid")throw new HttpRequestException("offline");
+            if(uri.Host=="offline.invalid")throw new System.IO.IOException("https://offline.invalid/media?access_token=secret Cookie: private");
             var file=new ByteArrayContent(new byte[uri.Host=="short.invalid"?2:4]);
             file.Headers.ContentRange=new System.Net.Http.Headers.ContentRangeHeaderValue(uri.Host=="wrong.invalid"?3:4,7,12);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.PartialContent){Content=file});
@@ -47,6 +47,19 @@ static class Regression
     }
     public static async Task Run(CancellationToken ct)
     {
+        for(int iteration=0;iteration<100;iteration++)
+        {
+            var fence=new CallbackFence();
+            Require(fence.Enter() && fence.Enter(),"starting and sample leases");
+            var drain=fence.Close();
+            Require(!drain.IsCompleted && !fence.Enter(),"stop must reject late callbacks");
+            fence.Leave();
+            Require(!drain.IsCompleted,"must wait for sample deferral");
+            await Task.Run(()=>fence.Leave());
+            await drain.WaitAsync(TimeSpan.FromSeconds(2),ct);
+            Require(fence.Close().IsCompleted && !fence.Enter(),"closed source cannot be reopened");
+        }
+        Console.WriteLine("PASS callback drain, duplicate close, late sample rejection (100 rounds)");
         var data=JObject.Parse("{dash:{video:[{id:80,codecs:'hev1'},{id:80,codecs:'av01'},{id:32,codecs:'avc1'},{id:80,codecs:'avc1'},{id:120,codecs:'avc1'}]}}");
         string Plan(bool mobile,bool installed)=>string.Join(" ",Cdn.Ladder(data,80,mobile,c=>installed).Select(x=>Cdn.Codec(x)+x["id"]));
         Require(Plan(false,false)=="AVC80 AVC32" && Plan(true,true)=="AVC80 AVC32","mobile/no extension");
@@ -60,10 +73,20 @@ static class Regression
         Require(!Iso.CompatibleMovie(Box("moov",Table(Box("hev1",new byte[78],config)),audio)),"fake AVC");
         Require(!Iso.CompatibleMovie(new byte[]{1,2,3}),"truncated");
         Console.WriteLine("PASS AVC ladder, HEVC and AV1 trial failure, MP4 sample descriptions");
+        foreach(int prefix in new[]{0,2,3,4,5})
+        {
+            try {Iso.AnnexB(new byte[]{0},0,1,prefix,null);throw new Exception("truncated NAL prefix");}
+            catch(System.IO.InvalidDataException){}
+        }
+        Require(Iso.AnnexB(new byte[]{0,2,7,8},0,4,2,null).SequenceEqual(new byte[]{0,0,0,1,7,8}),"NAL conversion");
         var fake=new Fake();
         using var http=new HttpClient(fake);
         var urls=new[]{"offline","wrong","short","valid"}.Select(h=>new Uri("https://"+h+".invalid/")).ToArray();
-        var bytes=await Cdn.Range(urls,4,4,ct,null,http);
+        var traces=new System.Collections.Generic.List<string>();
+        var bytes=await Cdn.Range(urls,4,4,ct,traces.Add,http);
+        Require(traces.All(line=>!line.Contains("secret") && !line.Contains("private") && !line.Contains("://")),"credential in trace");
+        try {await Cdn.Range(urls,0,24*1024*1024+1,ct,null,http);throw new Exception("oversize");}
+        catch(System.IO.InvalidDataException){}
         Require(bytes.Length==4 && fake.Reads==4,"Range failover");
         try{await Cdn.Range(urls,4,4,new CancellationToken(true),null,http);throw new Exception("stale");}catch(OperationCanceledException){}
         Console.WriteLine("PASS offline, incorrect Content-Range, truncated body, backup, cancelled read");

@@ -11,27 +11,39 @@ using static Voyage.Iso;
 
 namespace Voyage
 {
-    public static class Hls
+    sealed class Hls : IPlaybackSource
     {
-        public static async Task<AdaptiveMediaSource> Open(Uri uri,CancellationToken ct)
+        readonly Windows.Web.Http.HttpClient client=new Windows.Web.Http.HttpClient();
+        public AdaptiveMediaSource Source {get;private set;}
+        public async Task Open(Uri uri,CancellationToken ct)
         {
-            var h=new Windows.Web.Http.HttpClient();
-            h.DefaultRequestHeaders.Referer=new Uri("https://live.bilibili.com/");
-            h.DefaultRequestHeaders.TryAppendWithoutValidation("User-Agent",Bili.Agent);
+            client.DefaultRequestHeaders.Referer=new Uri("https://live.bilibili.com/");
+            client.DefaultRequestHeaders.TryAppendWithoutValidation("User-Agent",Bili.Agent);
             using(var stop=CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
                 stop.CancelAfter(9500);
-                var result=await AdaptiveMediaSource.CreateFromUriAsync(uri,h).AsTask(stop.Token);
-                if(result.Status!=AdaptiveMediaSourceCreationStatus.Success) throw new IOException(uri.Host+" "+result.Status);
-                return result.MediaSource;
+                var result=await AdaptiveMediaSource.CreateFromUriAsync(uri,client).AsTask(stop.Token);
+                Source=result.MediaSource;
+                if(result.Status!=AdaptiveMediaSourceCreationStatus.Success)throw new IOException(result.Status.ToString());
             }
+        }
+        public Task CloseAsync()
+        {
+            try { ((object)Source as IDisposable)?.Dispose(); }
+            finally { client.Dispose(); }
+            return Task.CompletedTask;
         }
     }
 
     // HTTP-FLV AVC/AAC. Read exactly one tag at a time and keep both queues bounded.
-    sealed class FlvSource : IDisposable
+    sealed class FlvSource : IPlaybackSource
     {
         readonly CancellationTokenSource stop;
+        readonly CancellationToken session;
+        readonly CallbackFence callbacks=new CallbackFence();
+        int failed,buffered;
+        volatile bool closing;
+        CancellationTokenRegistration abort;
         readonly System.Net.Http.HttpClient http=Cdn.Client(true);
         readonly Queue<Unit> sound=new Queue<Unit>(),picture=new Queue<Unit>();
         readonly SemaphoreSlim gate=new SemaphoreSlim(1);
@@ -42,13 +54,17 @@ namespace Voyage
         long origin=-1;
         static readonly int[] Rates={96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350};
         public MediaStreamSource Source {get;private set;}
-        public FlvSource(CancellationToken ct) {stop=CancellationTokenSource.CreateLinkedTokenSource(ct);}
+        public FlvSource(CancellationToken ct) {session=ct;stop=CancellationTokenSource.CreateLinkedTokenSource(ct);}
         public async Task Open(Uri url)
         {
             response=await http.GetAsync(url,System.Net.Http.HttpCompletionOption.ResponseHeadersRead,stop.Token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             input=await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            stop.Token.Register(input.Dispose);
+            // Interrupt an outstanding read on UWP streams which ignore ReadAsync cancellation.
+            abort=stop.Token.Register(()=>{
+                try {input.Dispose();}
+                catch(Exception e) {PlaybackLog.Write("flv-abort",e);}
+            });
             var header=await Bytes(9);
             if(header[0]!=70 || header[1]!=76 || header[2]!=86) throw new InvalidDataException("非 FLV 流");
             await Bytes((int)U32(header,5)-9+4);
@@ -86,12 +102,15 @@ namespace Voyage
             {
                 if(b[1]==0)
                 {
+                    if(n<4)throw new InvalidDataException("AAC 配置过短");
                     int index=(b[2]&7)*2+(b[3]>>7);
+                    if(index>=Rates.Length)throw new InvalidDataException("AAC 采样率无效");
                     rate=Rates[index];channels=(b[3]>>3)&15;
                 }
                 else if(b[1]==1)
                 {
                     var buff=new byte[n-2];Buffer.BlockCopy(b,2,buff,0,n-2);
+                    buffered+=buff.Length;
                     sound.Enqueue(new Unit {Bytes=buff,Pts=dts,Dts=dts,Key=true});
                 }
             }
@@ -102,35 +121,57 @@ namespace Voyage
                 {
                     bool key=b[0]>>4==1;
                     long pts=dts+((U24(b,2)<<8)>>8)*10000L;
-                    picture.Enqueue(new Unit {Bytes=AnnexB(b,5,n-5,prefix,key?config:null),Dts=dts,Pts=Math.Max(0,pts),Key=key});
+                    var frame=AnnexB(b,5,n-5,prefix,key?config:null);
+                    buffered+=frame.Length;
+                    picture.Enqueue(new Unit {Bytes=frame,Dts=dts,Pts=Math.Max(0,pts),Key=key});
                 }
             }
-            if(sound.Count>420 || picture.Count>200) throw new InvalidDataException("直播轨道不同步");
+            if(buffered>8*1024*1024 || sound.Count>420 || picture.Count>200) throw new InvalidDataException("直播轨道不同步");
         }
         async void Pull(MediaStreamSource src,MediaStreamSourceSampleRequestedEventArgs args)
         {
-            var req=args.Request;
-            var done=req.GetDeferral();
+            if(!callbacks.Enter())return;
+            MediaStreamSourceSampleRequestDeferral done=null;
             try
             {
+                if(session.IsCancellationRequested)return;
+                var req=args.Request;
+                done=req.GetDeferral();
                 var queue=req.StreamDescriptor is VideoStreamDescriptor?picture:sound;
-                await gate.WaitAsync(stop.Token);
+                await gate.WaitAsync(stop.Token).ConfigureAwait(false);
                 try
                 {
-                    while(queue.Count==0) await Tag();
-                    req.Sample=DashSource.Make(queue.Dequeue());
+                    while(queue.Count==0)await Tag().ConfigureAwait(false);
+                    var unit=queue.Dequeue();
+                    buffered-=unit.Bytes.Length;
+                    if(!stop.IsCancellationRequested)req.Sample=DashSource.Make(unit);
                 }
                 finally {gate.Release();}
             }
-            catch {if(!disposed)try{src.NotifyError(MediaStreamSourceErrorStatus.Other);}catch{}}
-            finally {done.Complete();}
+            catch(Exception e){Fail(e);}
+            finally
+            {
+                try { done?.Complete(); }
+                catch(Exception e){Fail(e);}
+                finally {callbacks.Leave();}
+            }
         }
-        volatile bool disposed;
-        public void Dispose()
+        void Fail(Exception e)
         {
-            disposed=true;
-            if(Source!=null) Source.SampleRequested-=Pull;
-            stop.Cancel();http.Dispose();input?.Dispose();response?.Dispose();
+            if(closing || session.IsCancellationRequested || Interlocked.Exchange(ref failed,1)!=0)return;
+            PlaybackLog.Write("flv",e);
+            try{Source.NotifyError(MediaStreamSourceErrorStatus.Other);}
+            catch(Exception error){PlaybackLog.Write("flv-notify",error);}
+        }
+        public async Task CloseAsync()
+        {
+            closing=true;
+            var drained=callbacks.Close();
+            if(Source!=null)Source.SampleRequested-=Pull;
+            stop.Cancel();
+            await drained.ConfigureAwait(false);
+            sound.Clear();picture.Clear();
+            abort.Dispose();response?.Dispose();http.Dispose();gate.Dispose();stop.Dispose();
         }
     }
 }

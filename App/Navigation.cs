@@ -104,7 +104,7 @@ namespace Voyage
         {
             bool details=view!=null;
             ChannelHost.Visibility=details?Off:On;
-            Body.Visibility=details?On:Off;
+            DetailHost.Visibility=details?On:Off;
             if(!details)PageTitle.Text=current?.Title??"bilibili re:uwp";
             Back.Visibility=details?On:Off;
             FindButton.Visibility=!details && current==SearchRoute?Off:On;
@@ -156,7 +156,9 @@ namespace Voyage
         }
         void GesturePreferenceChanged(object sender,RoutedEventArgs e)
         {
-            if(GesturePreference!=null)settings["videoGesture"]=GesturePreference.IsChecked==true?1d:0d;
+            if(GesturePreference==null)return;
+            settings["videoGesture"]=GesturePreference.IsChecked==true?1d:0d;
+            UpdateGestures();
         }
         async void PickPage(object sender,ItemClickEventArgs e)=>await Guard(()=>Navigate((Destination)e.ClickedItem));
         async void GoHome(object sender,RoutedEventArgs e)
@@ -171,7 +173,8 @@ namespace Voyage
             if(Viewer.Visibility==On){ClosePhotos();return;}
             if(Prefs.Visibility==On)
             {
-                if(SocialPrefs.Visibility==On)CloseSocialAccountPage();
+                if(BarragePrefs.Visibility==On)CloseBarrage();
+                else if(SocialPrefs.Visibility==On)CloseSocialAccountPage();
                 else CloseSettings();
                 return;
             }

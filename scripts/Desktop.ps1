@@ -1,4 +1,4 @@
-param([string]$Test='dash',[string]$Platform='x64',[string]$Configuration='Debug',[switch]$Preview)
+param([string]$Test='dash',[string]$Platform='x64',[string]$Configuration='Debug',[switch]$Preview,[string]$HourInput)
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path "$PSScriptRoot\..").Path
 # Preview registers next to an installed release instead of replacing it.
@@ -25,6 +25,12 @@ Add-AppxPackage -Register "$target\AppxManifest.xml" -ForceApplicationShutdown
 $app=Get-AppxPackage $name
 $state=Join-Path $env:LOCALAPPDATA "Packages\$($app.PackageFamilyName)\LocalState"
 [void](New-Item $state -ItemType Directory -Force)
+if($Test -eq 'hour'){
+    if(!$Preview -or !$HourInput){throw 'Hour tests require Preview and local fixtures'}
+    foreach($file in 'picture.bin','picture.json','sound.bin','sound.json'){
+        Copy-Item -LiteralPath (Join-Path $HourInput $file) -Destination (Join-Path $state "hour-$file")
+    }
+}
 if($Test -ne 'ui'){
     Set-Content "$state\test.txt" -Encoding Ascii -Value $Test
 }

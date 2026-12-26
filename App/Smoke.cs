@@ -39,6 +39,7 @@ namespace Voyage
             var log=await folder.CreateFileAsync("result.txt",CreationCollisionOption.ReplaceExisting);
             DashSource source=null;
             FlvSource flv=null;
+            Hls hls=null;
             string fail=null;
             player.MediaFailed+=(s,e)=>fail=e.ErrorMessage;
             try
@@ -47,6 +48,15 @@ namespace Voyage
                 if(test=="journey" || test=="compat" || test=="soak")
                 {
                     await shell.Journey(log,test=="compat",test=="soak");return true;
+                }
+                if(test=="parts")
+                {
+                    await shell.Parts(log);return true;
+                }
+                if(test=="hour")
+                {
+                    await shell.Hour(log,await Local("hour-picture",false),await Local("hour-sound",true));
+                    return true;
                 }
                 player.MediaOpened+=(s,e)=>player.Play();
                 var ct=new CancellationTokenSource(90000).Token;
@@ -137,10 +147,10 @@ namespace Voyage
                                     await flv.Open(url);
                                     player.SetMediaStreamSource(flv.Source);
                                 }
-                                else player.SetMediaStreamSource(await Hls.Open(url,ct));
+                                else {hls=new Hls();await hls.Open(url,ct);player.SetMediaStreamSource(hls.Source);}
                                 attached=true;break;
                             }
-                            catch(Exception e){flv?.Dispose();flv=null;await FileIO.AppendTextAsync(log,e.GetType().Name+"\r\n");}
+                            catch(Exception e){if(flv!=null)await flv.CloseAsync();flv=null;if(hls!=null)await hls.CloseAsync();hls=null;await FileIO.AppendTextAsync(log,e.GetType().Name+"\r\n");}
                         }
                         if(attached)break;
                     }
@@ -179,7 +189,13 @@ namespace Voyage
                 player.Stop();
             }
             catch(Exception ex) { await FileIO.AppendTextAsync(log,ex.ToString()); }
-            finally{source?.Dispose();flv?.Dispose();}
+            finally
+            {
+                if(source!=null || flv!=null || hls!=null)player.Source=null;
+                if(source!=null)await source.CloseAsync();
+                if(flv!=null)await flv.CloseAsync();
+                if(hls!=null)await hls.CloseAsync();
+            }
             return true;
         }
     }
@@ -213,6 +229,109 @@ namespace Voyage
             for(int i=0;i<250 && !condition();i++)await Task.Delay(100);
             if(!condition())throw new TimeoutException("state="+Player.CurrentState+" "+StageText.Text);
         }
+        bool testHistory;
+        internal async Task Parts(StorageFile log)
+        {
+            if(api.Account!="" || Windows.ApplicationModel.Package.Current.Id.Name!="WPBase.Voyage.Preview")
+                throw new InvalidOperationException("Preview guest only");
+            const string video="BV1qW4y1a7fU";
+            var info=await api.View(video,page.Token);
+            var ids=info["pages"].Take(2).Select(p=>(long)p["cid"]).ToArray();
+            if(ids.Length!=2 || ids[0]==ids[1])throw new Exception("multi-part fixture");
+            var prefix=historyPrefix;
+            historyPrefix="smoke.parts.";
+            testHistory=true;
+            try
+            {
+                points.Clear();
+                await Video(video,selectedPage:1);
+                await WaitFor(()=>Playing && confirmed && cid==ids[0]);
+                var first=Player;
+                var second=view.Rows.First(r=>r.Title.StartsWith("P2 "));
+                await second.Open();
+                await WaitFor(()=>Playing && confirmed && cid==ids[1] && Player!=first);
+                SeekTo(45);
+                await WaitFor(()=>!seeking && Playing && advanced && watchedSecond>=36 && watchedSecond<55);
+                await FileIO.AppendTextAsync(log,"P1 to P2, seek "+watchedSecond+"\r\n");
+                await view.Rows.First(r=>r.Title.StartsWith("P1 ")).Open();
+                await WaitFor(()=>Playing && confirmed && cid==ids[0]);
+                var saved=Newtonsoft.Json.JsonConvert.DeserializeObject<WatchPoint>((string)settings[historyPrefix+ids[1]]);
+                if(saved.Page!=2 || saved.Seconds<36 || saved.Pending)throw new Exception("part history");
+                points[ids[1]]=saved;
+                await second.Open();
+                await WaitFor(()=>Playing && confirmed && cid==ids[1] && Player.Position.TotalSeconds>=saved.Seconds-10);
+                await FileIO.AppendTextAsync(log,"P1 back to P2, saved="+saved.Seconds+" resumed="+Player.Position.TotalSeconds+"\r\n");
+            }
+            finally
+            {
+                await StopMedia();
+                testHistory=false;
+                foreach(var id in ids)settings.Remove(historyPrefix+id);
+                historyPrefix=prefix;LoadProgress();
+            }
+            await FileIO.AppendTextAsync(log,"PASS\r\n");
+        }
+        Func<CancellationToken,Task> localPlan;
+        internal async Task Hour(StorageFile log,DashTrack picture,DashTrack sound)
+        {
+            if(picture.Length<3610L*10000000 || sound.Length<3610L*10000000)
+                throw new InvalidOperationException("Provide 61 minutes of local DASH");
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            localPlan=token=>{
+                var dash=new DashSource(picture,sound,token,true,null,resume);
+                source=dash;format="DASH";codec="AVC";
+                BindPlayer(token).SetMediaStreamSource(dash.Source);
+                return Task.CompletedTask;
+            };
+            barrage.Load(new System.Collections.Generic.List<Cue>(),true);
+            try
+            {
+                await Restart(0);
+                await WaitFor(()=>confirmed && Playing);
+                var initial=Player;
+                int ticks=0;
+                double last=0;
+                while(initial.Position.TotalSeconds<3600 || timer.Elapsed.TotalSeconds<3600)
+                {
+                    await Task.Delay(200);
+                    if(initial!=Player || ended || (source as DashSource)?.Error!=null || !clock.IsEnabled)
+                        throw new InvalidOperationException("session interrupted at "+timer.Elapsed.TotalSeconds);
+                    for(int i=0;i<3;i++)barrage.Receive(new Cue{
+                        Text="斜角 Aa 字幕 "+ticks+" / "+i,Size=18+ticks%14,
+                        Mode=ticks%29==0?4:ticks%31==0?5:1,Color=i==0?0:i==1?0xffffff:0x1fe9be});
+                    if(ticks++%150!=0)continue;
+                    double pos=initial.Position.TotalSeconds;
+                    await FileIO.AppendTextAsync(log,"elapsed="+(int)timer.Elapsed.TotalSeconds+" pos="+pos+
+                        " "+initial.CurrentState+" mem="+Windows.System.MemoryManager.AppMemoryUsage+" "+barrage.Metrics()+"\r\n");
+                    if(pos<=last || timer.Elapsed.TotalSeconds-pos>20)throw new InvalidOperationException("timeline stalled");
+                    last=pos;
+                }
+                await FileIO.AppendTextAsync(log,"elapsed="+timer.Elapsed.TotalSeconds+" pos="+initial.Position.TotalSeconds+
+                    " mem="+Windows.System.MemoryManager.AppMemoryUsage+" "+barrage.Metrics()+"\r\n");
+            }
+            finally {localPlan=null;await StopMedia();}
+            await FileIO.AppendTextAsync(log,"PASS\r\n");
+        }
+        // Render only the isolated settings grid. Never capture video, comments,
+        // account data, or the screen outside the app.
+        async Task SaveSample()
+        {
+            if(Windows.ApplicationModel.Package.Current.Id.Name!="WPBase.Voyage.Preview" ||
+                api.Account!="" || Filter.Text.Length!=0)return;
+            var image=new Windows.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await image.RenderAsync(Prefs);
+            var pixels=await image.GetPixelsAsync();
+            byte[] bytes;
+            Windows.Security.Cryptography.CryptographicBuffer.CopyToByteArray(pixels,out bytes);
+            var file=await ApplicationData.Current.LocalFolder.CreateFileAsync("barrage-preview.png",CreationCollisionOption.ReplaceExisting);
+            using(var stream=await file.OpenAsync(FileAccessMode.ReadWrite))
+            {
+                var encoder=await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId,stream);
+                encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+                    (uint)image.PixelWidth,(uint)image.PixelHeight,96,96,bytes);
+                await encoder.FlushAsync();
+            }
+        }
         internal async Task Journey(StorageFile log,bool compat,bool soak)
         {
             if(api.Account!="")throw new InvalidOperationException("guest only");
@@ -221,7 +340,7 @@ namespace Voyage
                 oldSystem=compat;simulateFailure=!compat;
                 var window=Windows.UI.ViewManagement.ApplicationView.GetForCurrentView();
                 window.SetPreferredMinSize(new Windows.Foundation.Size(320,320));
-                window.TryResizeView(new Windows.Foundation.Size(380,660));
+                if(!window.TryResizeView(new Windows.Foundation.Size(380,660)))window.TryResizeView(new Windows.Foundation.Size(320,345));
                 await Task.Delay(500);
                 await FileIO.AppendTextAsync(log,"window "+ActualWidth+" x "+ActualHeight+"\r\n");
                 await Video("2");
@@ -233,6 +352,32 @@ namespace Voyage
                 if(shareMenu==null || shareMenu.Items.Count!=3)
                     throw new Exception("share menu entries");
                 await FileIO.AppendTextAsync(log,"compact detail actions and owner follow OK\r\n");
+                var originalPlayer=Player;
+                OpenBarrage(null,null);
+                try
+                {
+                    await Task.Delay(450);
+                    if(sample==null || sample.ActualWidth<1 || BarrageFont.Items.Count<2)throw new Exception("sample host");
+                    await SaveSample();
+                    BarrageFont.SelectedIndex=1;
+                    BarrageBold.IsChecked=AutoDensity.IsChecked=true;
+                    RimColor.SelectedIndex=3;RimSize.Value=150;RollingArea.Value=50;
+                    RollingGap.Value=35;StillTime.Value=7;SubtitleSize.Value=22;
+                    RollOn.IsChecked=BottomOn.IsChecked=TopOn.IsChecked=ColorOn.IsChecked=false;
+                    ReadStyle(false);
+                    barrage.ReserveCaption(60);barrage.VerifyOptions();
+                    await Task.Delay(500);
+                    if(Caption.FontSize!=22 || Density.IsEnabled)throw new Exception("custom caption or rows");
+                }
+                finally
+                {
+                    ResetBarrage(null,null);GoBack(null,null);
+                }
+                if(sample!=null || SampleHost.Child!=null || Prefs.Visibility==On || Player!=originalPlayer || !Playing)
+                    throw new Exception("barrage settings lifecycle");
+                await FileIO.AppendTextAsync(log,"barrage preview, custom font, bold, stroke, layers, reverse, density, captions and reset OK\r\n");
+                barrage.VerifyOutlines();
+                await FileIO.AppendTextAsync(log,"Win2D light/dark/colour, 96/144/192/288 DPI edges and reuse OK\r\n");
                 var playerBeforeSettings=Player;
                 ShowSocialAccountPage();
                 if(Prefs.Visibility!=On || SocialPrefs.Visibility!=On || PrefsHome.Visibility!=Off)
@@ -256,19 +401,29 @@ namespace Voyage
                         if(i==4 || i==8){await Video("2");await WaitFor(()=>Playing && confirmed);}
                     }
                 }
+                if(Touch.ManipulationMode!=Windows.UI.Xaml.Input.ManipulationModes.System || Touch.IsDoubleTapEnabled)
+                    throw new Exception("compact touch layer");
                 var initial=Player;
                 var start=initial.Position.TotalSeconds;
                 await FileIO.AppendTextAsync(log,"decoded "+format+" "+codec+" "+initial.NaturalVideoWidth+" speed="+initial.PlaybackRate+"\r\n");
                 foreach(int target in new[]{1,2,1,0,1,0})
                 {
                     DetailPivot.SelectedIndex=target;
-                    await WaitFor(()=>view.Tab==target && !sliding);
-                    if(Player!=initial || Stage.IsHitTestVisible!=(target==0) || (Stage.Opacity>0)!=(target==0))
+                    await WaitFor(()=>view.Tab==target && Math.Abs(DetailPager.HorizontalOffset-target*Body.ActualWidth)<1);
+                    if(Player!=initial || Stage.Parent!=Body || Player.CurrentState!=MediaElementState.Playing ||
+                        Math.Abs(Stage.TransformToVisual(PlainDetail).TransformPoint(new Windows.Foundation.Point()).X)>1)
                         throw new Exception("native pivot stage lifecycle");
                     await FileIO.AppendTextAsync(log,"native pivot tab "+target+" hit="+Stage.IsHitTestVisible+"\r\n");
                 }
                 if(Player!=initial || view.Tab!=0 || Player.Position.TotalSeconds<=start)throw new Exception("pivot playback continuity");
-                SeekTo(35);await WaitFor(()=>Playing && Player.Position.TotalSeconds>25);
+                // In-flight programmatic navigation must land on the last request.
+                DetailPivot.SelectedIndex=1;DetailPivot.SelectedIndex=2;DetailPivot.SelectedIndex=0;
+                await WaitFor(()=>view.Tab==0 && DetailPager.HorizontalOffset<1);
+                if(Player!=initial || Stage.Parent!=Body || PlainDetail.Parent!=Body || Stage.ActualWidth<1)
+                    throw new Exception("stage moved during reversal");
+                await FileIO.AppendTextAsync(log,"reversal OK "+barrage.Metrics()+"\r\n");
+                SeekTo(85);SeekTo(12);SeekTo(35);
+                await WaitFor(()=>Playing && Player.Position.TotalSeconds>25 && Player.Position.TotalSeconds<48);
                 Toggle(null,null);await WaitFor(()=>Player.CurrentState==MediaElementState.Paused);
                 await PickSpeed(3);
                 await PickQuality(0);
@@ -292,11 +447,29 @@ namespace Voyage
                 await FileIO.AppendTextAsync(log,"rapid navigation OK\r\n");
                 var beforeResize=Player;
                 oldSystem=false;
-                window.TryResizeView(new Windows.Foundation.Size(880,590));
+                if(!window.TryResizeView(new Windows.Foundation.Size(880,590)))window.TryResizeView(new Windows.Foundation.Size(670,320));
+                await FileIO.AppendTextAsync(log,"resize requested "+ActualWidth+"x"+ActualHeight+"\r\n");
                 await WaitFor(()=>!paged && !full && DetailRegion.Visibility==On && Stage.ActualWidth>300);
                 if(Player!=beforeResize)throw new Exception("wide player");
                 await FileIO.AppendTextAsync(log,"wide "+ActualWidth+" x "+ActualHeight+"\r\n");
                 SetFull(true);await Task.Delay(550);
+                if(!full || Player!=beforeResize || (ActualWidth>ActualHeight && !Touch.IsDoubleTapEnabled))
+                    throw new Exception("landscape gesture state");
+                if(ActualWidth>ActualHeight)
+                {
+                    GesturePreference.IsChecked=false;
+                    if(Touch.IsDoubleTapEnabled || Touch.ManipulationMode!=Windows.UI.Xaml.Input.ManipulationModes.System)
+                        throw new Exception("disabled landscape gestures");
+                    GesturePreference.IsChecked=true;
+                    if(!Touch.IsDoubleTapEnabled)throw new Exception("restored landscape gestures");
+                    gesturing=true;gestureStart=Player.Position.TotalSeconds;
+                    Drag(60,0,0);
+                    if(!drag || gestureSeek<0)throw new Exception("landscape drag state");
+                }
+                SetFull(false);
+                if(gesturing || drag || Touch.IsDoubleTapEnabled || GestureHint.Visibility==On)
+                    throw new Exception("gesture cleanup");
+                SetFull(true);
                 GoHome(null,null);
                 await WaitFor(()=>!full && view==null && Stage.Visibility==Off && source==null && !clock.IsEnabled && history.Count==0);
                 await FileIO.AppendTextAsync(log,"home OK memory="+Windows.System.MemoryManager.AppMemoryUsage+"\r\nPASS\r\n");

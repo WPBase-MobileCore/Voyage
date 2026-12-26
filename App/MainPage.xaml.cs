@@ -63,9 +63,9 @@ namespace Voyage
             };
             Loaded+=async(s,e)=>{
 #if VOYAGE_TEST
-                Body.Visibility=Stage.Visibility=On; Layout();
+                DetailHost.Visibility=Stage.Visibility=On; Layout();
                 if(await Smoke.Run(Player,this))return;
-                Body.Visibility=Off;
+                DetailHost.Visibility=Off;
                 Stage.Visibility=Off;
 #endif
                 if(current==null)await Guard(()=>Navigate(Home,false,HomeSection));
@@ -312,16 +312,13 @@ namespace Voyage
         }
         void ResetTabs()
         {
-            StopStageSlide();
+            pendingTab=-1;
             CommentFeed.ClearPage();RelatedFeed.ClearPage();
             commentsLoaded=relatedLoaded=false;
         }
         void ArrangeTabs()
         {
             bool video=view.VideoId!=0;
-            if(video && VideoTab.Content==null){PlainDetail.Children.Remove(Shelf);VideoTab.Content=Shelf;}
-            else if(!video && VideoTab.Content!=null){VideoTab.Content=null;PlainDetail.Children.Add(Shelf);}
-            PlainDetail.Visibility=video?Off:On;
             DetailPivot.Visibility=video?On:Off;
             if(!video)return;
             CommentTab.Header=view.Comments==""||view.Comments=="0"?"评论":"评论 "+view.Comments;
@@ -337,13 +334,13 @@ namespace Voyage
         {
             if(view==null || view.VideoId==0 || selected<0)return;
             long pivotAid=view.VideoId;
-            if(!swiping)swipeOrigin=view.Tab;
-            view.Tab=selected;
-            if(mobile && Stage.Visibility==On)FollowOrientation();
-            Layout();SlideStage();
-            if(selected==0 || (selected==1?commentsLoaded:relatedLoaded))return;
             try
             {
+                view.Tab=selected;
+                if(mobile && Stage.Visibility==On)FollowOrientation();
+                Layout();
+                if(paged && !fromPager)ScrollToTab(selected,true);
+                if(selected==0 || (selected==1?commentsLoaded:relatedLoaded))return;
                 if(selected==1)
                 {
                     commentsLoaded=true;
@@ -362,7 +359,12 @@ namespace Voyage
                     });
                 }
             }
-            catch(Exception ex){Toast(ex.Message);}
+            catch(OperationCanceledException){}
+            catch(Exception ex)
+            {
+                PlaybackLog.Write("detail-tab",ex);
+                if(view?.VideoId==pivotAid)Toast("详情页暂时无法加载");
+            }
         }
         int CommentMode=>Setting("commentMode",3)==2?2:3;
         async Task<Entry[]> TopComments(long video,int mode,int page,CancellationToken ct)

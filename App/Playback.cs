@@ -17,11 +17,14 @@ namespace Voyage
         CancellationTokenSource media=new CancellationTokenSource(),attempt;
         readonly Queue<Func<CancellationToken,Task>> plans=new Queue<Func<CancellationToken,Task>>();
         Task chat;
-        IDisposable source;
+        IPlaybackSource source;
+        readonly SemaphoreSlim transition=new SemaphoreSlim(1);
+        Task extras;
+        double lastGood;
         long aid,cid,ep,room;
         bool drag,opening,ended,looping;
         int generation;
-        bool recovering;
+        bool recovering,retriedShutdown;
         bool live=>room!=0;
         string positionKey=>"p"+api.Account+"-"+cid;
         int refreshed;
@@ -84,11 +87,43 @@ namespace Voyage
         // MediaElement events carry no source identity. Bind a surface to exactly one
         // attempt. Paging, resizing and entering full screen never change the surface.
         Action detach;
-        void ClearSource()
+        bool seeking;
+        double queuedSeek=-1;
+        DateTime seekBegan;
+        async Task ClearSource()
         {
+            // Only the owner of transition can retire an attempt. Cancel the
+            // producer, detach the decoder and drain all leases before disposal.
+            seeking=false;queuedSeek=-1;
+            var old=source;source=null;
+            var owner=attempt;attempt=null;
+            ResetGesture();
             detach?.Invoke();detach=null;
-            Player.Source=null;
-            source?.Dispose();source=null;
+            owner?.Cancel();
+            barrage.Sync(lastGood,1,false);
+            try { Player.Stop(); }
+            catch(Exception e){PlaybackLog.Write("stop",e);}
+            try { Player.Source=null; }
+            catch(Exception e){PlaybackLog.Write("detach",e);}
+            try { if(old!=null)await old.CloseAsync(); }
+            finally { owner?.Dispose(); }
+        }
+        async void MediaAction(Func<Task> action)
+        {
+            int run=generation;
+            try {await action();}
+            catch(OperationCanceledException) when(run!=generation || media.IsCancellationRequested) {}
+            catch(Exception e)
+            {
+                PlaybackLog.Write("media-event",e);
+                if(run!=generation || media.IsCancellationRequested)return;
+                try { await Recover("播放发生错误"); }
+                catch(Exception ex)
+                {
+                    PlaybackLog.Write("recovery",ex);
+                    if(!media.IsCancellationRequested){clock.Stop();Note("播放恢复失败，请重试");}
+                }
+            }
         }
         MediaElement BindPlayer(CancellationToken token)
         {
@@ -97,8 +132,14 @@ namespace Voyage
             if(Smoke.Automated)p.IsMuted=true;
 #endif
             VideoSurface.Child=p;
-            Func<bool> valid=()=>!token.IsCancellationRequested && p==Player && !ended;
-            RoutedEventHandler opened=(s,e)=>{
+            int run=generation;
+            Func<bool> valid=()=>run==generation && !token.IsCancellationRequested && p==Player && !ended;
+            PlaybackLog.State(format,codec,"opening",run);
+            RoutedEventHandler opened=(s,e)=>MediaAction(()=>{
+                Opened();return Task.CompletedTask;
+            });
+            void Opened()
+            {
                 if(!valid() || !opening)return;
                 opening=false;progress=DateTime.UtcNow;
                 if(!live && !(source is DashSource) && p.CanSeek && resume>0 && resume<Length)p.Position=TimeSpan.FromSeconds(resume);
@@ -106,34 +147,51 @@ namespace Voyage
                 Trace("opened "+format+" "+codec+" "+p.NaturalVideoWidth+"x"+p.NaturalVideoHeight);
                 if(paused)p.Pause();else p.Play();
                 Rate();Note(null);Layout();ShowChoices();SaveTrace();
-            };
-            RoutedEventHandler changed=(s,e)=>{
+            }
+            RoutedEventHandler changed=(s,e)=>MediaAction(()=>{
+                Changed();return Task.CompletedTask;
+            });
+            void Changed()
+            {
                 if(!valid())return;
+                PlaybackLog.State(format,codec,p.CurrentState.ToString(),run);
                 Trace("state "+p.CurrentState);
                 if(Playing && paused)p.Pause();
                 else if(Playing){Rate();ReportWatching("active");}
                 else if(p.CurrentState==MediaElementState.Paused && paused)ReportWatching("paused");
                 ShowState();
-            };
-            ExceptionRoutedEventHandler failed=async(s,e)=>{
+            }
+            ExceptionRoutedEventHandler failed=(s,e)=>MediaAction(async()=>{
                 if(!valid())return;
+                var error=System.Text.RegularExpressions.Regex.Match(e.ErrorMessage??"",@"0x[0-9a-fA-F]{8}").Value;
                 await Task.Yield();
                 if(!valid())return;
                 var dash=source as DashSource;
-                var error=e.ErrorMessage??"";
-                bool decode=dash!=null && dash.Error==null && Online();
+                // Media Foundation can shut down the pipeline during a display/device
+                // reset. This does not establish that the codec is unsupported.
+                bool shutdown=string.Equals(error,"0xC00D3E85",StringComparison.OrdinalIgnoreCase);
+                bool decode=!shutdown && dash!=null && dash.Error==null && Online();
 #if VOYAGE_TEST
                 if(Smoke.Automated && format=="DASH" && codec=="HEVC" && dash==null)decode=true;
 #endif
-                Trace((decode?"decoder ":"source ")+System.Text.RegularExpressions.Regex.Match(error,@"0x[0-9a-fA-F]+").Value);
+                Trace((decode?"decoder ":"source ")+error);
+                PlaybackLog.Write("MediaFailed "+error,null);
                 if(decode)RejectDecoder();
-                await Guard(()=>Recover(decode?"系统解码失败":"媒体连接失败"));
-            };
-            RoutedEventHandler finished=async(s,e)=>{
-                if(!valid() || opening)return;
-                if(live){await Guard(()=>Recover("直播流结束"));return;}
-                if((source as DashSource)?.Error!=null || (Length>0 && p.Position.TotalSeconds<Length-3 && previous<Length-3))
-                {await Guard(()=>Recover("播放提前中断"));return;}
+                if(shutdown && confirmed && !retriedShutdown)
+                {
+                    retriedShutdown=true;
+                    plans.Clear();
+                    refreshed=0;
+                }
+                await Recover(shutdown?"媒体设备已关闭":decode?"系统解码失败":"媒体连接失败");
+            });
+            RoutedEventHandler finished=(s,e)=>MediaAction(async()=>{
+                if(!valid() || opening || seeking)return;
+                await Task.Yield();
+                if(!valid())return;
+                if(live){await Recover("直播流结束");return;}
+                if(!confirmed || (source as DashSource)?.Error!=null || (Length>0 && p.Position.TotalSeconds<Length-3 && previous<Length-3))
+                {await Recover("播放提前中断");return;}
                 if(confirmed)
                 {
                     watchedSecond=(int)Math.Max(previous,Math.Max(p.Position.TotalSeconds,Length));
@@ -141,11 +199,20 @@ namespace Voyage
                 }
                 ended=true;ReportWatching("ended");clock.Stop();Trace("ended");SaveTrace();
                 barrage.Sync(0,1,false);barrage.Clear();ShowState();Reveal();
-                if(looping)await Guard(()=>Restart(0));
-            };
+                if(looping)await Restart(0);
+            });
+            RoutedEventHandler sought=(s,e)=>MediaAction(async()=>{
+                if(!valid() || !seeking)return;
+                await Task.Yield();
+                if(!valid() || !seeking)return;
+                seeking=false;progress=DateTime.UtcNow;
+                if(queuedSeek>=0)ScheduleSeek();
+            });
+            p.SeekCompleted+=sought;
             p.MediaOpened+=opened;p.CurrentStateChanged+=changed;
             p.MediaFailed+=failed;p.MediaEnded+=finished;
             detach=()=>{
+                p.SeekCompleted-=sought;
                 p.MediaOpened-=opened;p.CurrentStateChanged-=changed;
                 p.MediaFailed-=failed;p.MediaEnded-=finished;
             };
@@ -170,19 +237,30 @@ namespace Voyage
             try {Player.PlaybackRate=rates[rate];}
             catch {Toast("当前播放源不支持此倍速");}
         }
-        async void Tick(object sender,object args)
+        void Tick(object sender,object args)=>MediaAction(UpdatePlayback);
+        async Task UpdatePlayback()
         {
             if(recovering || ended || media.IsCancellationRequested || waitingNetwork || !clock.IsEnabled)return;
+            if(seeking)
+            {
+                if((DateTime.UtcNow-seekBegan).TotalSeconds>17)await Recover("定位播放进度超时");
+                return;
+            }
             double pos=Player.Position.TotalSeconds;
             var now=DateTime.UtcNow;
-            (source as DashSource)?.Progress(pos);
+            if(!opening && pos>0)(source as DashSource)?.Progress(pos);
             barrage.Sync(pos,rates[rate],Playing);
             if(Playing && !opening && !paused)
             {
-                if(captions.Count>0)Caption.Text=captions.FirstOrDefault(c=>c.At<=pos && pos<c.End)?.Text??"";
+                if(captions.Count>0)
+                {
+                    var caption=captions.FirstOrDefault(c=>c.At<=pos && pos<c.End)?.Text??"";
+                    if(Caption.Text!=caption){Caption.Text=caption;UpdateCaptionSpace();}
+                }
                 double delta=pos-samplePosition;
                 if(delta>0 && delta<2 && Player.NaturalVideoWidth>0)
                 {
+                    lastGood=pos;
                     if(!confirmed)
                     {
                         confirmed=true;Trace("decoded "+codec+" q="+actual);
@@ -195,7 +273,7 @@ namespace Voyage
                     }
                 }
                 if(!live && !confirmed && pos>samplePosition && Player.NaturalVideoWidth==0 && (now-progress).TotalSeconds>5)
-                {RejectDecoder();await Guard(()=>Recover("视频解码失败"));return;}
+                {RejectDecoder();await Recover("视频解码失败");return;}
             }
             samplePosition=pos;
             if(Math.Abs(pos-previous)>.15)
@@ -208,11 +286,17 @@ namespace Voyage
                 }
                 if((now-save).TotalSeconds>7){save=now;Remember(false,false);}
             }
-            if((now-sent).TotalSeconds>=30){sent=now;Remember();_=SyncHistory();SaveTrace();}
+            if((now-sent).TotalSeconds>=30)
+            {
+                sent=now;Remember();_=SyncHistory();
+                Trace("position="+(int)pos+" mem="+Windows.System.MemoryManager.AppMemoryUsage+" "+barrage.Metrics());
+                SaveTrace();
+            }
             if(!drag && (opening || !paused) && (now-progress).TotalSeconds>17)
-                await Guard(()=>Recover("播放连接停滞"));
+                await Recover("播放连接停滞");
         }
-        async void Toggle(object sender,RoutedEventArgs e)
+        void Toggle(object sender,RoutedEventArgs e)=>MediaAction(TogglePlayback);
+        async Task TogglePlayback()
         {
             if(ended){paused=false;await Guard(()=>Restart(0));return;}
             paused=!paused;
@@ -224,13 +308,29 @@ namespace Voyage
         }
         void SeekTo(double seconds)
         {
-            if(live || !Player.CanSeek || Length<=0)return;
+            if(live || recovering || opening || !Player.CanSeek || Length<=0)return;
             seconds=Math.Max(0,Math.Min(Length-.5,seconds));
             Seek.Value=seconds;Elapsed.Text=Clock(seconds);
             progress=DateTime.UtcNow;
             if(ended){_=Guard(()=>Restart(seconds));return;}
             Trace("seek "+(int)seconds);samplePosition=resume=seconds;
-            Player.Position=TimeSpan.FromSeconds(seconds);
+            lastGood=seconds;
+            queuedSeek=seconds;
+            if(!seeking)ScheduleSeek();
+        }
+        void ScheduleSeek()
+        {
+            // Collapse same-dispatcher bursts and never re-enter a native seek.
+            // SeekCompleted dispatches the latest outstanding target.
+            int run=generation;
+            var player=Player;
+            seeking=true;seekBegan=DateTime.UtcNow;
+            MediaAction(async()=>{
+                await Task.Yield();
+                if(run!=generation || player!=Player || !seeking || queuedSeek<0)return;
+                double target=queuedSeek;queuedSeek=-1;
+                player.Position=TimeSpan.FromSeconds(target);
+            });
         }
         async Task PickSpeed(int index)
         {
@@ -255,24 +355,33 @@ namespace Voyage
             watchSource=null;ReportWatching("ended");
             Remember();_=SyncHistory();Trace("stop");SaveTrace();
             clock.Stop();generation++;recovering=false;media.Cancel();attempt?.Cancel();
-            waitingNetwork=false;drag=false;gestureSeek=gestureVolume=-1;GestureHint.Visibility=Off;
+            waitingNetwork=false;ResetGesture();
             LeaveStage();
             Stage.Visibility=Off;Composer.Visibility=Off;
-            ClearSource();plans.Clear();
-            attempt?.Dispose();attempt=null;
+            plans.Clear();
             cid=room=aid=ep=0;opening=ended=paused=confirmed=advanced=false;
             watchedAt=watchedSecond=0;actual=-1;offered.Clear();failedQuality.Clear();
-            barrage.Sync(0,1,false);barrage.Load(new List<Cue>());captions.Clear();Caption.Text="";
+            barrage.Sync(0,1,false);barrage.Load(new List<Cue>());captions.Clear();Caption.Text="";UpdateCaptionSpace();
             subtitles.Clear();subtitle=-1;
             KeepAwake();
             var old=chat;chat=null;
+            var loading=extras;extras=null;
             if(videoShareHandler!=null)
             {
                 Windows.ApplicationModel.DataTransfer.DataTransferManager.GetForCurrentView().DataRequested-=videoShareHandler;
                 videoShareHandler=null;
             }
             Layout();
-            if(old!=null)try{await old;}catch(OperationCanceledException){}
+            await transition.WaitAsync();
+            try
+            {
+                await ClearSource();
+                try {await Task.WhenAll(old??Task.CompletedTask,loading??Task.CompletedTask);}
+                catch(OperationCanceledException){}
+                catch(Exception e){PlaybackLog.Write("stop-background",e);}
+                PlaybackLog.State("-","-","stopped",generation);
+            }
+            finally {transition.Release();}
         }
         async Task Begin(long video,long part,long episode,long channel,int number=1,string name=null,string image=null,double hint=0)
         {
@@ -287,6 +396,7 @@ namespace Voyage
 #if VOYAGE_TEST
             if(Smoke.Automated)quality=live?1:2;
 #endif
+            format=codec="";previous=samplePosition=lastGood=resume=0;
             Seek.Value=0;Elapsed.Text=Total.Text=Clock(0);
             Timeline.Visibility=live?Off:On;LiveLabel.Visibility=live?On:Off;LiveLabel.Text="直播中";
             Composer.Visibility=On;
@@ -309,21 +419,21 @@ namespace Voyage
                 wire.State+=text=>{if(!ct.IsCancellationRequested && received==0)LiveLabel.Text="直播中 · "+text;};
                 chat=wire.Run(room,ct);
             }
-            else _=Extras(aid,cid,ct);
+            else extras=Extras(aid,cid,ct);
             WatchPoint item;
             Trace("start "+(live?"live":"video")+" mobile="+mobile+" adjustable="+DashSource.Adjustable);
 #if VOYAGE_TEST
-            if(Smoke.Automated){await Restart(0);return;}
+            if(Smoke.Automated && !testHistory){await Restart(0);return;}
 #endif
             await Restart(live?0:points.TryGetValue(cid,out item)?item.Resume:hint>0?hint:Setting(positionKey,0));
         }
-        double Position=>!live && !opening && !ended && Player.Position.TotalSeconds>0?Player.Position.TotalSeconds:resume;
+        double Position=>live?0:confirmed && !opening && !seeking && Player.Position.TotalSeconds>0?Player.Position.TotalSeconds:lastGood;
         Task Restart()=>Restart(ended?0:Position);
         async Task Restart(double from)
         {
             if(media.IsCancellationRequested)return;
             generation++;recovering=false;waitingNetwork=false;
-            resume=from;ended=false;refreshed=0;plans.Clear();
+            resume=lastGood=from;ended=false;retriedShutdown=false;refreshed=0;plans.Clear();
             clock.Start();await Recover(null);
         }
         static async Task<bool> Installed(string name)
@@ -344,6 +454,9 @@ namespace Voyage
         }
         async Task Plans(CancellationToken ct)
         {
+#if VOYAGE_TEST
+            if(localPlan!=null){plans.Enqueue(localPlan);return;}
+#endif
             if(live)
             {
                 var options=new Dictionary<int,string>();
@@ -363,7 +476,7 @@ namespace Voyage
                 foreach(var url in list.Take(8))
                 {
                     plans.Enqueue(async token=>{
-                        Trace("live "+url.Host);
+                        Trace("live");
                         if(url.AbsolutePath.EndsWith(".flv"))
                         {
                             format="FLV";
@@ -374,9 +487,9 @@ namespace Voyage
                         else
                         {
                             format="HLS";
-                            var hls=await Hls.Open(url,token);token.ThrowIfCancellationRequested();
-                            source=(object)hls as IDisposable;
-                            BindPlayer(token).SetMediaStreamSource(hls);
+                            var hls=new Hls();source=hls;
+                            await hls.Open(url,token);token.ThrowIfCancellationRequested();
+                            BindPlayer(token).SetMediaStreamSource(hls.Source);
                         }
                     });
                 }
@@ -462,7 +575,7 @@ namespace Voyage
                             format="MP4";codec="";actual=Array.IndexOf(videoQ,(int?)data["quality"]??-1);
                             await Cdn.CheckMp4(url,(long?)file["size"]??0,t,Trace);
                             t.ThrowIfCancellationRequested();
-                            codec="AVC";Trace("MP4 AVC "+url.Host);
+                            codec="AVC";Trace("MP4 AVC");
                             BindPlayer(t).Source=url;
                         });
                     }
@@ -477,21 +590,24 @@ namespace Voyage
             int run=++generation;
             recovering=true;
             var ct=media.Token;
-            if(reason!=null)
-            {
-                if(confirmed && previous>0)resume=previous;
-                if(!live && confirmed && !paused && Player.Position.TotalSeconds>0)resume=Player.Position.TotalSeconds;
-                if(!confirmed && (codec=="AV1" || codec=="HEVC") && reason=="播放连接停滞" &&
-                    (source as DashSource)?.VideoSupplied==true && Online())RejectDecoder();
-                Trace(reason+" at "+(int)resume);
-                Remember();
-            }
+            attempt?.Cancel();
+            ResetGesture();
+            await transition.WaitAsync();
             try
             {
+                if(run!=generation || ct.IsCancellationRequested)return;
+                if(reason!=null)
+                {
+                    resume=lastGood;
+                    if(!confirmed && (codec=="AV1" || codec=="HEVC") && reason=="播放连接停滞" &&
+                        (source as DashSource)?.VideoSupplied==true && Online())RejectDecoder();
+                    Trace(reason+" at "+(int)resume);
+                    Remember();
+                }
                 while(!ct.IsCancellationRequested && run==generation)
                 {
-                    attempt?.Cancel();attempt?.Dispose();attempt=null;
-                    ClearSource();
+                    await ClearSource();
+                    if(run!=generation || ct.IsCancellationRequested)return;
                     opening=false;confirmed=false;
                     bool offline=!Online();
                     if(offline || (plans.Count==0 && refreshed>=2))
@@ -525,18 +641,26 @@ namespace Voyage
                     }
                     catch(Exception ex) when(run==generation && !ct.IsCancellationRequested)
                     {
+                        PlaybackLog.Write("open",ex);
                         Trace("failed "+format+" "+ex.GetType().Name);
                         reason=ex is OperationCanceledException?"连接超时":"播放源不可用";
                     }
                 }
             }
             catch(Exception) when(ct.IsCancellationRequested || generation!=run){}
-            finally {if(generation==run)recovering=false;}
+            catch(Exception ex)
+            {
+                PlaybackLog.Write("recover",ex);
+                clock.Stop();opening=confirmed=false;
+                Note("播放恢复失败，请重试");
+            }
+            finally {transition.Release();if(generation==run)recovering=false;}
         }
         async void Send(object sender,RoutedEventArgs e)=>await SendDanmaku(Draft);
         bool sending;
         async Task<bool> SendDanmaku(TextBox box)
         {
+            var token=media.Token;
             var text=box.Text.Trim();
             if(sending || text=="" || (!live && cid==0))return false;
             if(api.Account==""){Toast("登录后才能发弹幕");return false;}
@@ -546,8 +670,10 @@ namespace Voyage
             {
                 await Guard(async()=>{
                     // Live messages come back through the chat connection; a video only shows them after a reload.
-                    if(live)await api.Say(room,text,media.Token);
-                    else {await api.Danmaku(aid,cid,Player.Position.TotalSeconds,text,media.Token);barrage.Receive(new Cue{Text=text});}
+                    if(live)await api.Say(room,text,token);
+                    else await api.Danmaku(aid,cid,Player.Position.TotalSeconds,text,token);
+                    token.ThrowIfCancellationRequested();
+                    if(!live)barrage.Receive(new Cue{Text=text});
                     box.Text="";sent=true;Toast("弹幕已发送");
                 });
             }

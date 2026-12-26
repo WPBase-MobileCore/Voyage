@@ -28,17 +28,18 @@ namespace Voyage
             NetworkInformation.NetworkStatusChanged+=async s=>{
                 try{await Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal,()=>{
                     NetworkRestored();
-                });}catch{}
+                });}catch(Exception error){PlaybackLog.Write("network-change",error);}
             };
             Window.Current.VisibilityChanged+=(s,e)=>{
                 if(!e.Visible){Remember();_=SyncHistory();}
             };
             Application.Current.Suspending+=async(s,e)=>{
                 var def=e.SuspendingOperation.GetDeferral();
-                try{Remember();await Task.WhenAny(SyncHistory(),Task.Delay(2500));}
+                try{ResetGesture();Remember();SaveTrace();await Task.WhenAny(SyncHistory(),Task.Delay(2500));}
+                catch(Exception error){PlaybackLog.Write("suspend",error);}
                 finally{def.Complete();}
             };
-            Application.Current.Resuming+=(s,e)=>{_=SyncHistory();progress=DateTime.UtcNow;};
+            Application.Current.Resuming+=(s,e)=>{progress=DateTime.UtcNow;NetworkRestored();};
         }
         void NetworkRestored()
         {
@@ -51,8 +52,12 @@ namespace Voyage
 #if VOYAGE_TEST
             if(simulateOffline)return false;
 #endif
-            var p=NetworkInformation.GetInternetConnectionProfile();
-            return p!=null && p.GetNetworkConnectivityLevel()!=NetworkConnectivityLevel.None;
+            try
+            {
+                var p=NetworkInformation.GetInternetConnectionProfile();
+                return p!=null && p.GetNetworkConnectivityLevel()!=NetworkConnectivityLevel.None;
+            }
+            catch(Exception error){PlaybackLog.Write("network-profile",error);return false;}
         }
         void LoadProgress()
         {
@@ -95,7 +100,7 @@ namespace Voyage
         void Remember(bool finished=false,bool send=true)
         {
 #if VOYAGE_TEST
-            if(Smoke.Automated)return;
+            if(Smoke.Automated && !testHistory)return;
 #endif
             if(cid<=0 || live || !advanced || watchedSecond<=0 || watchedAt<=0)return;
             advanced=false;

@@ -120,6 +120,7 @@ namespace Voyage
         }
         void CloseSettings()
         {
+            if(BarragePrefs.Visibility==On)CloseBarrage();
             identity?.Cancel();login?.Cancel();QR.Source=null;QR.Visibility=Off;
             CloseSocialAccountPage();Prefs.Visibility=Off;
         }

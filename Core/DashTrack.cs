@@ -37,6 +37,7 @@ namespace Voyage
             if(range==null) throw new InvalidDataException("缺少 DASH 索引");
             var urls=Cdn.Urls(rep);
             var head=await Cdn.Range(urls,0,checked(1+int.Parse(range.Split('-')[1])),ct,trace);
+            ct.ThrowIfCancellationRequested();
             return new DashTrack(rep,audio,head,urls);
         }
         DashTrack(JToken rep,bool audio,byte[] head,List<Uri> sources)
@@ -100,8 +101,10 @@ namespace Voyage
         static int Next(byte[] b,ref int p) {int val=(int)U32(b,p);p+=4;return val;}
         public async Task<Queue<Unit>> Fetch(int index,CancellationToken ct,Action<string> trace=null)
         {
+            ct.ThrowIfCancellationRequested();
             var part=parts[index];
             var b=Replay==null?await Cdn.Range(urls,part.Offset,part.Size,ct,trace).ConfigureAwait(false):await Replay(part.Offset,part.Size);
+            ct.ThrowIfCancellationRequested();
             int moof=Find(b,"moof")-8,tf=Find(b,"tfhd"),flags=U24(b,tf+1),p=tf+8;
             if((flags&1)!=0) p+=8;
             if((flags&2)!=0) p+=4;
@@ -115,7 +118,8 @@ namespace Voyage
             int offset=(f&1)!=0?moof+Next(b,ref p):Find(b,"mdat");
             int first=(f&4)!=0?Next(b,ref p):mode;
             if(count<1 || count>5000) throw new InvalidDataException("样本数量异常");
-            var result=new Queue<Unit>();
+            var result=new Queue<Unit>(count);
+            long decodedBytes=0;
             long audioEnd=long.MinValue;
             // Some old uploads contain hundreds of overlapping AAC access units per second.
             // A decoder consumes a whole AAC frame even if trun advertises only 1 ms.
@@ -140,6 +144,8 @@ namespace Voyage
                 }
                 if(Audio)audioEnd=pts+span;
                 bool key=Audio || (tag&65536)==0;
+                if((decodedBytes+=length+(key && config!=null?config.Length:0))>24*1024*1024)
+                    throw new InvalidDataException("DASH 样本超限");
                 byte[] data;
                 if(Audio || Codec=="AV01") {data=new byte[length];Buffer.BlockCopy(b,offset,data,0,length);}
                 else data=AnnexB(b,offset,length,prefix,key?config:null);

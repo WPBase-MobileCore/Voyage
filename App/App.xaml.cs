@@ -8,11 +8,12 @@ namespace Voyage
         public App()
         {
             InitializeComponent();
+            UnhandledException+=(sender,e)=>{
+                PlaybackLog.Write("unhandled",e.Exception);
 #if VOYAGE_TEST
-            UnhandledException+=(s,e)=>{
-                try{System.IO.File.WriteAllText(System.IO.Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path,"crash.txt"),e.Exception.ToString());}catch{}
-            };
+                try{System.IO.File.WriteAllText(System.IO.Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path,"crash.txt"),e.Exception.GetType().Name);}catch(System.IO.IOException){}
 #endif
+            };
         }
         protected override void OnLaunched(LaunchActivatedEventArgs e)
         {
@@ -28,11 +29,10 @@ namespace Voyage
             Window.Current.Activate();
             await page.Guard(()=>page.OpenVoyage(p.Uri));
         }
-        static async void Report(System.Exception ex)
+        static void Report(System.Exception ex)
         {
-            Window.Current.Content = new Windows.UI.Xaml.Controls.TextBlock {Text=ex.Message};
-            var f=await Windows.Storage.ApplicationData.Current.LocalFolder.CreateFileAsync("result.txt",Windows.Storage.CreationCollisionOption.ReplaceExisting);
-            await Windows.Storage.FileIO.WriteTextAsync(f,ex.ToString());
+            PlaybackLog.Write("launch",ex);
+            Window.Current.Content = new Windows.UI.Xaml.Controls.TextBlock {Text="启动失败，请重新打开应用"};
         }
     }
 }
