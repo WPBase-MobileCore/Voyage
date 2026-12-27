@@ -45,6 +45,11 @@ namespace Voyage
             try
             {
                 await FileIO.AppendTextAsync(log,test+" started\r\n");
+                if(test=="touch")
+                {
+                    await shell.CheckPivotTouch(log);
+                    return true;
+                }
                 if(test=="journey" || test=="compat" || test=="soak")
                 {
                     await shell.Journey(log,test=="compat",test=="soak");return true;
@@ -332,6 +337,50 @@ namespace Voyage
                 await encoder.FlushAsync();
             }
         }
+        // Optional interactive Preview check. Use system touch input, never drive the viewer.
+        internal async Task CheckPivotTouch(StorageFile log)
+        {
+            if(api.Account!="" || Windows.ApplicationModel.Package.Current.Id.Name!="WPBase.Voyage.Preview")
+                throw new InvalidOperationException("Preview guest only");
+            try
+            {
+                var window=Windows.UI.ViewManagement.ApplicationView.GetForCurrentView();
+                window.SetPreferredMinSize(new Windows.Foundation.Size(320,320));
+                window.TryResizeView(new Windows.Foundation.Size(380,660));
+                await Video("2");
+                await WaitFor(()=>confirmed && Playing && paged && pager!=null && Stage.IsHitTestVisible);
+                var initial=Player;
+                var position=initial.Position;
+                int pans=0,moving=0,errors=0;
+                bool dragging=false;
+                var tabs="0";
+                EventHandler<object> frame=(s,e)=>{
+                    if(Player!=initial || !paged)errors++;
+                    if(tracking)
+                    {
+                        if(Stage.Opacity>0 && Math.Abs(StageSlide.X)>1) moving++;
+                        if(originTab!=0 && ((originTab==1 && StageSlide.X<=-Body.ActualWidth) ||
+                            (originTab==2 && StageSlide.X>=Body.ActualWidth)) && Stage.Opacity>0)errors++;
+                    }
+                    else
+                    {
+                        bool intro=DetailPivot.SelectedItem==VideoTab;
+                        if(Stage.IsHitTestVisible!=intro || (Stage.Opacity>0)!=intro || StageSlide.X!=0)errors++;
+                        if(dragging){pans++;tabs+=DetailPivot.SelectedIndex;}
+                    }
+                    dragging=tracking;
+                };
+                await FileIO.AppendTextAsync(log,"ready "+ActualWidth+" "+ActualHeight+"\r\n");
+                CompositionTarget.Rendering+=frame;
+                try {await WaitFor(()=>pans>=5);}
+                finally {CompositionTarget.Rendering-=frame;}
+                await FileIO.AppendTextAsync(log,"tabs="+tabs+" moving="+moving+" errors="+errors+"\r\n");
+                if(tabs!="001210" || moving==0 || errors!=0 || Player.Position<=position || !Playing)
+                    throw new Exception("native Pivot touch");
+                await FileIO.AppendTextAsync(log,"PASS\r\n");
+            }
+            finally {if(Stage.Visibility==On)await StopMedia();}
+        }
         internal async Task Journey(StorageFile log,bool compat,bool soak)
         {
             if(api.Account!="")throw new InvalidOperationException("guest only");
@@ -406,20 +455,28 @@ namespace Voyage
                 var initial=Player;
                 var start=initial.Position.TotalSeconds;
                 await FileIO.AppendTextAsync(log,"decoded "+format+" "+codec+" "+initial.NaturalVideoWidth+" speed="+initial.PlaybackRate+"\r\n");
+                await WaitFor(()=>pager!=null && VideoTap.ActualHeight>0 && Stage.IsHitTestVisible && Stage.Opacity==1);
+                if(VideoTab.Content!=VideoPage || Shelf.Parent!=VideoPage ||
+                    CommentTab.Content!=CommentFeed || RelatedTab.Content!=RelatedFeed ||
+                    Touch.IsHitTestVisible || VideoTap.IsDoubleTapEnabled ||
+                    VideoTap.ManipulationMode!=Windows.UI.Xaml.Input.ManipulationModes.System)
+                    throw new Exception("native Pivot content or touch routing");
                 foreach(int target in new[]{1,2,1,0,1,0})
                 {
                     DetailPivot.SelectedIndex=target;
-                    await WaitFor(()=>view.Tab==target && Math.Abs(DetailPager.HorizontalOffset-target*Body.ActualWidth)<1);
+                    await WaitFor(()=>view.Tab==target && DetailPivot.SelectedIndex==target && !tracking &&
+                        ((PivotItem)DetailPivot.SelectedItem).ActualWidth>0 &&
+                        (VideoTab.Opacity>0)==(target==0));
                     if(Player!=initial || Stage.Parent!=Body || Player.CurrentState!=MediaElementState.Playing ||
-                        Math.Abs(Stage.TransformToVisual(PlainDetail).TransformPoint(new Windows.Foundation.Point()).X)>1)
+                        Stage.IsHitTestVisible!=(target==0) || (Stage.Opacity>0)!=(target==0) || StageSlide.X!=0)
                         throw new Exception("native pivot stage lifecycle");
                     await FileIO.AppendTextAsync(log,"native pivot tab "+target+" hit="+Stage.IsHitTestVisible+"\r\n");
                 }
                 if(Player!=initial || view.Tab!=0 || Player.Position.TotalSeconds<=start)throw new Exception("pivot playback continuity");
                 // In-flight programmatic navigation must land on the last request.
                 DetailPivot.SelectedIndex=1;DetailPivot.SelectedIndex=2;DetailPivot.SelectedIndex=0;
-                await WaitFor(()=>view.Tab==0 && DetailPager.HorizontalOffset<1);
-                if(Player!=initial || Stage.Parent!=Body || PlainDetail.Parent!=Body || Stage.ActualWidth<1)
+                await WaitFor(()=>view.Tab==0 && DetailPivot.SelectedItem==VideoTab && !tracking && Stage.IsHitTestVisible);
+                if(Player!=initial || Stage.Parent!=Body || Shelf.Parent!=VideoPage || VideoTab.Content!=VideoPage || Stage.ActualWidth<1)
                     throw new Exception("stage moved during reversal");
                 await FileIO.AppendTextAsync(log,"reversal OK "+barrage.Metrics()+"\r\n");
                 SeekTo(85);SeekTo(12);SeekTo(35);
@@ -443,14 +500,15 @@ namespace Voyage
                 await FileIO.AppendTextAsync(log,"reconnected "+format+" "+(int)Player.Position.TotalSeconds+"\r\n");
                 var previousVideo=Video("170001");
                 await Video("2");await previousVideo;
-                await WaitFor(()=>aid==2 && cid==62131 && Playing && confirmed);
+                await WaitFor(()=>aid==2 && cid==62131 && Playing && confirmed && pager!=null &&
+                    DetailPivot.SelectedItem==VideoTab && Stage.IsHitTestVisible && Stage.Opacity==1);
                 await FileIO.AppendTextAsync(log,"rapid navigation OK\r\n");
                 var beforeResize=Player;
                 oldSystem=false;
                 if(!window.TryResizeView(new Windows.Foundation.Size(880,590)))window.TryResizeView(new Windows.Foundation.Size(670,320));
                 await FileIO.AppendTextAsync(log,"resize requested "+ActualWidth+"x"+ActualHeight+"\r\n");
                 await WaitFor(()=>!paged && !full && DetailRegion.Visibility==On && Stage.ActualWidth>300);
-                if(Player!=beforeResize)throw new Exception("wide player");
+                if(Player!=beforeResize || !Touch.IsHitTestVisible || VideoTap.Height!=0 || Stage.Opacity!=1)throw new Exception("wide player");
                 await FileIO.AppendTextAsync(log,"wide "+ActualWidth+" x "+ActualHeight+"\r\n");
                 SetFull(true);await Task.Delay(550);
                 if(!full || Player!=beforeResize || (ActualWidth>ActualHeight && !Touch.IsDoubleTapEnabled))
@@ -471,7 +529,12 @@ namespace Voyage
                     throw new Exception("gesture cleanup");
                 SetFull(true);
                 GoHome(null,null);
-                await WaitFor(()=>!full && view==null && Stage.Visibility==Off && source==null && !clock.IsEnabled && history.Count==0);
+                try { await WaitFor(()=>!full && view==null && Stage.Visibility==Off && source==null && !clock.IsEnabled && history.Count==0); }
+                catch(TimeoutException e)
+                {
+                    throw new TimeoutException("home cleanup full="+full+" detail="+(view!=null)+" stage="+Stage.Visibility+
+                        " source="+(source!=null)+" clock="+clock.IsEnabled+" history="+history.Count,e);
+                }
                 await FileIO.AppendTextAsync(log,"home OK memory="+Windows.System.MemoryManager.AppMemoryUsage+"\r\nPASS\r\n");
             }
             finally{if(Stage.Visibility==On)await StopMedia();SaveTrace();}

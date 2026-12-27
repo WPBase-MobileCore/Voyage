@@ -63,9 +63,9 @@ namespace Voyage
             };
             Loaded+=async(s,e)=>{
 #if VOYAGE_TEST
-                DetailHost.Visibility=Stage.Visibility=On; Layout();
+                Body.Visibility=Stage.Visibility=On; Layout();
                 if(await Smoke.Run(Player,this))return;
-                DetailHost.Visibility=Off;
+                Body.Visibility=Off;
                 Stage.Visibility=Off;
 #endif
                 if(current==null)await Guard(()=>Navigate(Home,false,HomeSection));
@@ -312,13 +312,15 @@ namespace Voyage
         }
         void ResetTabs()
         {
-            pendingTab=-1;
+            StopStageSlide();
             CommentFeed.ClearPage();RelatedFeed.ClearPage();
             commentsLoaded=relatedLoaded=false;
         }
         void ArrangeTabs()
         {
             bool video=view.VideoId!=0;
+            Place(video?VideoPage:PlainDetail,Shelf);
+            PlainDetail.Visibility=video?Off:On;
             DetailPivot.Visibility=video?On:Off;
             if(!video)return;
             CommentTab.Header=view.Comments==""||view.Comments=="0"?"评论":"评论 "+view.Comments;
@@ -339,7 +341,6 @@ namespace Voyage
                 view.Tab=selected;
                 if(mobile && Stage.Visibility==On)FollowOrientation();
                 Layout();
-                if(paged && !fromPager)ScrollToTab(selected,true);
                 if(selected==0 || (selected==1?commentsLoaded:relatedLoaded))return;
                 if(selected==1)
                 {

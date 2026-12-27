@@ -104,7 +104,7 @@ namespace Voyage
         {
             bool details=view!=null;
             ChannelHost.Visibility=details?Off:On;
-            DetailHost.Visibility=details?On:Off;
+            Body.Visibility=details?On:Off;
             if(!details)PageTitle.Text=current?.Title??"bilibili re:uwp";
             Back.Visibility=details?On:Off;
             FindButton.Visibility=!details && current==SearchRoute?Off:On;

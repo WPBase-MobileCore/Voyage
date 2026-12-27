@@ -93,35 +93,12 @@
      </Button>
     </Grid>
     <ContentControl Grid.Row="1" x:Name="ChannelHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False"/>
-    <Grid Grid.Row="1" x:Name="DetailHost" Visibility="Collapsed">
+    <Grid Grid.Row="1" x:Name="Body" Visibility="Collapsed">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
-     <Grid x:Name="DetailRegion">
-      <Pivot x:Name="DetailPivot" Visibility="Collapsed" SelectionChanged="DetailTab">
-       <Pivot.LeftHeader>
-        <Button x:Name="PagerBack" Width="44" Height="42" MinHeight="0" Padding="0" Click="GoBack" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button>
-       </Pivot.LeftHeader>
-       <Pivot.RightHeader>
-        <StackPanel Orientation="Horizontal"><Button x:Name="PagerPlay" Width="40" Height="42" MinHeight="0" Padding="0" Click="Toggle" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="暂停"><FontIcon x:Name="PagerGlyph" Glyph="&#xE769;" FontSize="17"/></Button><Button x:Name="PagerHome" Width="40" Height="42" MinHeight="0" Padding="0" Click="GoHome" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="回到首页"><FontIcon Glyph="&#xE80F;" FontSize="18"/></Button></StackPanel>
-       </Pivot.RightHeader>
-       <PivotItem x:Name="VideoTab" Header="简介" Margin="0"/>
-       <PivotItem x:Name="CommentTab" Header="评论" Margin="0"/>
-       <PivotItem x:Name="RelatedTab" Header="推荐" Margin="0"/>
-      </Pivot>
-     </Grid>
-     <!-- The native scroll presenter translates the whole first page. The decoder
-          stays in Body even while the wide Pivot hosts the three detail feeds. -->
-     <ScrollViewer x:Name="DetailPager" Grid.Row="1" HorizontalScrollMode="Disabled"
-                   VerticalScrollMode="Disabled" HorizontalScrollBarVisibility="Hidden"
-                   VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled"
-                   HorizontalSnapPointsType="MandatorySingle" HorizontalSnapPointsAlignment="Near"
-                   HorizontalContentAlignment="Left" VerticalContentAlignment="Stretch"
-                   SizeChanged="PagerSizeChanged" ViewChanged="PagerChanged">
-      <StackPanel Orientation="Horizontal" AreScrollSnapPointsRegular="True">
-       <Grid x:Name="Body">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <Grid x:Name="Stage" Visibility="Collapsed" Background="Black" RequestedTheme="Dark">
-      <Border x:Name="VideoSurface"><MediaElement AutoPlay="False" Stretch="Uniform"/></Border>
+     <Grid x:Name="Stage" Visibility="Collapsed" RequestedTheme="Dark">
+      <Grid.RenderTransform><TranslateTransform x:Name="StageSlide"/></Grid.RenderTransform>
+      <Border x:Name="VideoSurface" Background="Black" IsHitTestVisible="False"><MediaElement AutoPlay="False" Stretch="Uniform"/></Border>
       <draw:CanvasAnimatedControl x:Name="Overlay" IsHitTestVisible="False"/>
       <TextBlock x:Name="Caption" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,12,12,18" FontSize="18" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" IsHitTestVisible="False"/>
       <Grid x:Name="Touch" Background="Transparent" ManipulationMode="System" IsDoubleTapEnabled="False"/>
@@ -184,8 +161,26 @@
        <TextBlock x:Name="GestureText" FontSize="18" Foreground="White"/>
       </Border>
      </Grid>
-        <Grid x:Name="PlainDetail" Grid.Row="1">
-       <Grid x:Name="Shelf" Margin="12,0">
+     <Grid x:Name="DetailRegion" Grid.Row="1">
+      <Pivot x:Name="DetailPivot" Visibility="Collapsed" SelectionChanged="DetailTab">
+       <Pivot.LeftHeader>
+        <Button x:Name="PagerBack" Width="44" Height="42" MinHeight="0" Padding="0" Click="GoBack" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="返回"><FontIcon Glyph="&#xE72B;" FontSize="18"/></Button>
+       </Pivot.LeftHeader>
+       <Pivot.RightHeader>
+        <StackPanel Orientation="Horizontal"><Button x:Name="PagerPlay" Width="40" Height="42" MinHeight="0" Padding="0" Click="Toggle" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="暂停"><FontIcon x:Name="PagerGlyph" Glyph="&#xE769;" FontSize="17"/></Button><Button x:Name="PagerHome" Width="40" Height="42" MinHeight="0" Padding="0" Click="GoHome" Style="{StaticResource Link}" Visibility="Collapsed" AutomationProperties.Name="回到首页"><FontIcon Glyph="&#xE80F;" FontSize="18"/></Button></StackPanel>
+       </Pivot.RightHeader>
+       <PivotItem x:Name="VideoTab" Header="简介" Margin="0">
+        <Grid x:Name="VideoPage">
+         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+         <!-- The native Pivot receives pans in the video area. Stage keeps the decoder and buttons. -->
+         <Grid x:Name="VideoTap" Height="0" Background="Transparent" ManipulationMode="System" IsDoubleTapEnabled="False"/>
+        </Grid>
+       </PivotItem>
+       <PivotItem x:Name="CommentTab" Header="评论" Margin="0"><local:ChannelView x:Name="CommentFeed"/></PivotItem>
+       <PivotItem x:Name="RelatedTab" Header="推荐" Margin="0"><local:ChannelView x:Name="RelatedFeed"/></PivotItem>
+      </Pivot>
+      <Grid x:Name="PlainDetail">
+       <Grid x:Name="Shelf" Grid.Row="1" Margin="12,0">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <ListView x:Name="Items" ItemTemplateSelector="{StaticResource EntryTemplates}" IsItemClickEnabled="True" SelectionMode="None" ItemClick="OpenItem">
          <ListView.Header>
@@ -255,12 +250,8 @@
          <Button Grid.Column="1" x:Name="SendButton" Content="发送" Click="Send" Margin="6,0,0,0" VerticalAlignment="Stretch"/>
         </Grid>
        </Grid>
-        </Grid>
-       </Grid>
-       <Grid x:Name="CommentPage" Visibility="Collapsed"><local:ChannelView x:Name="CommentFeed"/></Grid>
-       <Grid x:Name="RelatedPage" Visibility="Collapsed"><local:ChannelView x:Name="RelatedFeed"/></Grid>
-      </StackPanel>
-     </ScrollViewer>
+      </Grid>
+     </Grid>
     </Grid>
     <ProgressBar Grid.Row="1" Height="3" VerticalAlignment="Top" x:Name="Busy" Visibility="Collapsed" IsHitTestVisible="False" Foreground="{ThemeResource SystemControlBackgroundAccentBrush}"/>
    </Grid>
@@ -332,7 +323,7 @@
       <TextBlock Text="弹幕" FontSize="21" Margin="10,0,0,0"/>
      </StackPanel>
      <Button Click="OpenBarrage" HorizontalAlignment="Stretch" Content="弹幕与字幕设置" />
-     <TextBlock Text="bilibili re:uwp 1.5.1.0  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
+     <TextBlock Text="bilibili re:uwp 1.5.1.1  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
     </StackPanel>
    </ScrollViewer>
    <Grid x:Name="BarragePrefs" Visibility="Collapsed" MaxWidth="560">

@@ -49,62 +49,73 @@ namespace Voyage
             else if(!landscape && full && turned)SetFull(false);
         }
         bool Paging=>view!=null && view.VideoId!=0;
-        bool paged,fromPager,arranging;
-        int pendingTab=-1;
-
-        // On phones the Pivot supplies the headers. Its virtualized items never
-        // own Stage. Direct manipulation, inertia, reversal and clipping all
-        // belong to one horizontal ScrollViewer, shared with the actual feeds.
-        static void HostFeed(Grid page,PivotItem tab,FrameworkElement feed,bool side)
+        bool paged,arranging;
+        const double PagerHeader=42;
+        // Only observe the native Pivot. Never drive its scroll position or page selection.
+        ScrollViewer pager;
+        bool tracking;
+        double originOffset;
+        int originTab;
+        void FindPager()
         {
-            if(side && tab.Content==null){page.Children.Remove(feed);tab.Content=feed;}
-            else if(!side && tab.Content!=null){tab.Content=null;page.Children.Add(feed);}
-        }
-        void PagerSizeChanged(object sender,SizeChangedEventArgs e)
-        {
-            if(Body==null || e.NewSize.Width<=0)return;
-            Body.Width=CommentPage.Width=RelatedPage.Width=e.NewSize.Width;
-            ResetGesture();
-            AlignPages();
-        }
-        void AlignPages()
-        {
-            pendingTab=paged?view.Tab:0;
-            DetailPager.LayoutUpdated-=PagesReady;
-            DetailPager.LayoutUpdated+=PagesReady;
-        }
-        void PagesReady(object sender,object args)
-        {
-            if(DetailHost.Visibility==Off){DetailPager.LayoutUpdated-=PagesReady;return;}
-            if(pendingTab>=0 && (DetailPager.ViewportWidth<=0 ||
-                Math.Abs(DetailPager.ScrollableWidth-(paged?2*Body.ActualWidth:0))>1))return;
-            DetailPager.LayoutUpdated-=PagesReady;
-            if(pendingTab>=0)ScrollToTab(pendingTab,false);
-        }
-        void ScrollToTab(int index,bool animate)
-        {
-            pendingTab=index;
-            if(Body.ActualWidth<=0 || DetailPager.ScrollableWidth+1<index*Body.ActualWidth)
+            if(pager!=null)return;
+            // Walk up from the actual page, skipping all nested list ScrollViewers.
+            for(DependencyObject node=DetailPivot.SelectedItem as PivotItem ?? VideoTab;node!=null && node!=DetailPivot;node=VisualTreeHelper.GetParent(node))
             {
-                AlignPages();return;
+                var viewer=node as ScrollViewer;
+                if(!(viewer?.Content is Windows.UI.Xaml.Controls.Primitives.PivotPanel))continue;
+                pager=viewer;
+                pager.DirectManipulationStarted+=PivotPanStarted;
+                pager.DirectManipulationCompleted+=PivotPanEnded;
+                pager.ViewChanged+=PivotScrolled;
+                return;
             }
-            double target=index*Body.ActualWidth;
-            DetailPager.ChangeView(target,null,null,!animate);
-            if(Math.Abs(DetailPager.HorizontalOffset-target)<1)pendingTab=-1;
         }
-        void PagerChanged(object sender,ScrollViewerViewChangedEventArgs e)
+        void PivotPanStarted(object sender,object args)
         {
-            if(!paged || !Paging || Body.ActualWidth<=0 || arranging)return;
-            double offset=DetailPager.HorizontalOffset;
-            barrage.Hidden=offset>=Body.ActualWidth;
-            if(e.IsIntermediate)return;
-            int index=Math.Max(0,Math.Min(2,(int)Math.Round(offset/Body.ActualWidth)));
-            if(Math.Abs(offset-index*Body.ActualWidth)>1 || (pendingTab>=0 && pendingTab!=index))return;
-            pendingTab=-1;
-            if(DetailPivot.SelectedIndex==index)return;
-            fromPager=true;
-            try { DetailPivot.SelectedIndex=index; }
-            finally { fromPager=false; }
+            if(!paged || sender!=pager)return;
+            tracking=true;
+            originTab=DetailPivot.SelectedIndex;
+            originOffset=pager.HorizontalOffset;
+        }
+        void PivotScrolled(object sender,ScrollViewerViewChangedEventArgs args)
+        {
+            if(!paged || !tracking || sender!=pager)return;
+            double width=Body.ActualWidth;
+            double delta=originOffset-pager.HorizontalOffset;
+            // Native Pivot wraps. Only the side adjacent to the introduction can reveal it.
+            double x=originTab==0?delta:originTab==1?delta-width:delta+width;
+            PresentStage(x,width>0 && Math.Abs(x)<width,false);
+        }
+        void PivotPanEnded(object sender,object args)
+        {
+            if(sender!=pager)return;
+            tracking=false;
+            RestStage();
+        }
+        void PresentStage(double x,bool shown,bool interactive)
+        {
+            StageSlide.X=x;
+            Stage.Opacity=shown?1:0;
+            Stage.IsHitTestVisible=interactive;
+            barrage.Hidden=!shown;
+        }
+        void RestStage()
+        {
+            // Pivot may keep adjacent items loaded after a touch pan.
+            bool visible=!paged || DetailPivot.SelectedItem==VideoTab;
+            PresentStage(0,visible,visible);
+        }
+        void StopStageSlide()
+        {
+            if(pager!=null)
+            {
+                pager.DirectManipulationStarted-=PivotPanStarted;
+                pager.DirectManipulationCompleted-=PivotPanEnded;
+                pager.ViewChanged-=PivotScrolled;
+                pager=null;
+            }
+            tracking=false;
         }
         static void Place(Panel host,params FrameworkElement[] tools)
         {
@@ -129,32 +140,23 @@ namespace Voyage
             bool tall=watching && !full && !wide;
             ArrangeShell();
             Header.Visibility=full || tall?Off:On;
-            bool side=wide && Paging;
-            bool wasPaged=paged;
-            paged=tall && Paging;
-            double aside=wide?Math.Max(280,Math.Min(480,ActualWidth*.4)):0;
-            DetailHost.ColumnDefinitions[1].Width=new GridLength(aside);
-            DetailRegion.Visibility=full || (!Paging && !wide)?Off:On;
-            Grid.SetColumn(DetailRegion,wide?1:0);
-            Grid.SetRowSpan(DetailRegion,wide?2:1);
-            DetailRegion.Height=wide?double.NaN:48;
+            DetailRegion.Visibility=full?Off:On;
+            Body.ColumnDefinitions[1].Width=new GridLength(wide?Math.Max(280,Math.Min(480,ActualWidth*.4)):0);
             Grid.SetRowSpan(Stage,full||wide?2:1);
+            Grid.SetColumn(DetailRegion,wide?1:0);
+            paged=tall && Paging;
+            Grid.SetRow(DetailRegion,wide || paged?0:1);
+            Grid.SetRowSpan(DetailRegion,wide || paged?2:1);
             Stage.Height=tall?StageHeight():double.NaN;
-            PlainDetail.Visibility=full || wide?Off:On;
-            if((!wide || side) && Shelf.Parent==DetailRegion)Place(PlainDetail,Shelf);
-            HostFeed(PlainDetail,VideoTab,Shelf,side);
-            HostFeed(CommentPage,CommentTab,CommentFeed,side);
-            HostFeed(RelatedPage,RelatedTab,RelatedFeed,side);
-            if(wide && !Paging)Place(DetailRegion,Shelf);
-            CommentPage.Visibility=RelatedPage.Visibility=paged?On:Off;
+            Stage.Margin=new Thickness(0,paged?PagerHeader:0,0,0);
+            Canvas.SetZIndex(Stage,paged?1:0);
+            VideoTap.Height=paged?Stage.Height:0;
+            Touch.IsHitTestVisible=!paged;
             PagerHome.Visibility=PagerBack.Visibility=paged?On:Off;
             PagerPlay.Visibility=paged && DetailPivot.SelectedIndex>0?On:Off;
-            if(wasPaged!=paged)
-            {
-                DetailPager.HorizontalScrollMode=paged?ScrollMode.Enabled:ScrollMode.Disabled;
-                barrage.Hidden=false;
-                AlignPages();
-            }
+            Body.Clip=new RectangleGeometry { Rect=new Windows.Foundation.Rect(0,0,Math.Max(0,Body.ActualWidth),Math.Max(0,Body.ActualHeight)) };
+            if(paged)FindPager();else StopStageSlide();
+            if(!tracking)RestStage();
             UpdateGestures();
 
             float scale=tall && ActualWidth<500?.8f:1;
@@ -189,7 +191,7 @@ namespace Voyage
         void LeaveStage()
         {
             if(full)SetFull(false);
-            ResetGesture();
+            StopStageSlide();ResetGesture();
             controlTimer.Stop();ShowPointer(true);
             if(mobile)DisplayInformation.AutoRotationPreferences=DisplayOrientations.None;
             turned=leaving=false;
@@ -313,11 +315,19 @@ namespace Voyage
             }),true);
             Stage.PointerExited+=(s,e)=>{if(e.Pointer.PointerDeviceType==PointerDeviceType.Mouse)Conceal();};
             StageBar.AddHandler(PointerPressedEvent,new PointerEventHandler((s,e)=>Reveal()),true);
-            Touch.Tapped+=(s,e)=>{
+            DetailPivot.PivotItemLoaded+=(s,e)=>{
+                if(!paged)return;
+                FindPager();
+                if(!tracking)RestStage();
+            };
+            DetailPivot.Unloaded+=(s,e)=>StopStageSlide();
+            VideoTap.PointerMoved+=(s,e)=>{if(e.Pointer.PointerDeviceType==PointerDeviceType.Mouse)Reveal();};
+            TappedEventHandler tap=(s,e)=>{
                 if(e.PointerDeviceType==PointerDeviceType.Mouse)return;
                 if(StageBar.Visibility==On && Playing)Conceal();else Reveal();
             };
-            DetailPager.DirectManipulationStarted+=(s,e)=>pendingTab=-1;
+            Touch.Tapped+=tap;
+            VideoTap.Tapped+=tap;
             Touch.DoubleTapped+=(s,e)=>{if(GesturesAllowed)Toggle(null,null);};
             Touch.AddHandler(PointerCanceledEvent,new PointerEventHandler((s,e)=>ResetGesture()),true);
             Touch.AddHandler(PointerCaptureLostEvent,new PointerEventHandler((s,e)=>{
