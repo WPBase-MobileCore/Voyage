@@ -34,7 +34,7 @@
       </Button>
       <Grid Width="28" Height="28"><Ellipse Fill="#102635"/><Image Width="24" Height="24" Source="Assets/BilibiliIcon.png"/></Grid>
       <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
-       <TextBlock Text="bilibili re:uwp" FontSize="16"/>
+       <TextBlock Text="Bilibili for UWP" FontSize="16"/>
        <TextBlock Text="WPBASE" CharacterSpacing="110" Opacity=".62" FontSize="10"/>
       </StackPanel>
      </StackPanel>
@@ -323,7 +323,7 @@
       <TextBlock Text="弹幕" FontSize="21" Margin="10,0,0,0"/>
      </StackPanel>
      <Button Click="OpenBarrage" HorizontalAlignment="Stretch" Content="弹幕与字幕设置" />
-     <TextBlock Text="bilibili re:uwp 1.5.1.1  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
+     <TextBlock Text="Bilibili for UWP 1.5.1.2  ·  WPBase 独立维护的第三方客户端" Opacity=".65" TextWrapping="Wrap" Margin="0,18"/>
     </StackPanel>
    </ScrollViewer>
    <Grid x:Name="BarragePrefs" Visibility="Collapsed" MaxWidth="560">

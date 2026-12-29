@@ -1,4 +1,4 @@
-# bilibili re:uwp
+# Bilibili for UWP
 
 [![UWP CI](https://github.com/WPBase-MobileCore/Voyage/actions/workflows/uwp-ci.yml/badge.svg)](https://github.com/WPBase-MobileCore/Voyage/actions/workflows/uwp-ci.yml)
 [![Issues](https://img.shields.io/github/issues/WPBase-MobileCore/Voyage.svg)](https://github.com/WPBase-MobileCore/Voyage/issues)
@@ -8,6 +8,8 @@
 WPBase 独立维护的原生哔哩哔哩第三方客户端。C#、UWP、XAML，最低平台 10.0.10240.0。无 WebView。没有引用 2233 安装包、私有模块或官方客户端资源。
 
 ## 试用
+
+1.5.1.2 起，应用列表、默认磁贴、侧栏和设置统一使用 Bilibili for UWP。沿用原来的应用标识和发布签名。已安装 1.5.1.1 预览版的设备可直接升级。
 
 1.5.1.1 恢复了详情页的原生 Pivot，移除独立横向分页，保留切源、恢复和弹幕渲染改进。手机竖屏单击画面显示或隐藏控制栏，左右滑动浏览简介、评论与推荐。横屏全屏时可按设置启用滑动和双击手势。实测范围见 [Pivot 回归记录](Reports/播放器-1.5.1.1.md) 和 [播放器修复与真机检查表](Reports/播放器-1.5.1.md)。
 
@@ -19,7 +21,7 @@ WPBase 独立维护的原生哔哩哔哩第三方客户端。C#、UWP、XAML，�
 
 侧栏保留首页、直播、动态、历史与收藏四项，同类频道用 Pivot 切换。直播分为关注的主播（只列正在直播的）和推荐。动态可只看某个 UP 主，详情页可看大图、点赞和评论。视频和直播都能发弹幕。评论显示头像和图片，可按最热或最新排序。列表触摸下拉刷新，滑到底部自动加载。搜索增加图文和动态。动态磁贴配图并在后台定时更新。后台音频暂不支持。仅在允许侧载且信任发布者的设备上安装；尚未完成 Windows 10 Mobile 真机验收。
 
-本机发布目录为 `artifacts/1.5.1.1/MobileCore`。这里使用 WPBase 发布证书（主题保留历史名 `CN=MegaApp-UwpProbe-Test`，指纹 `718A5E27677C6F4C33A2B9908A3A054239CA09A5`）。这是团队自签证书，并非公共 CA 签发。脚本不修改系统信任。开发用 `artifacts/1.5.1.1/CoreCLR` 是独立的一次性测试签名，包系列及应用数据与预发布包隔离。切勿将私钥加入 Git 或 Release。
+本机发布目录为 `artifacts/1.5.1.2/MobileCore`。这里使用 WPBase 发布证书（主题保留历史名 `CN=MegaApp-UwpProbe-Test`，指纹 `718A5E27677C6F4C33A2B9908A3A054239CA09A5`）。这是团队自签证书，并非公共 CA 签发。脚本不修改系统信任。开发用 `artifacts/1.5.1.2/CoreCLR` 是独立的一次性测试签名，包系列及应用数据与预发布包隔离。切勿将私钥加入 Git 或 Release。
 
 首页横向滑动频道。搜索分视频、用户、直播、图文、动态、番剧六类，可直接输入 BV 号；视频结果可按综合、播放量、发布时间、弹幕数或收藏数排序；输入房间号后切到「直播」可直接进入。哔哩哔哩没有公开的动态关键词搜索接口，「动态」按匹配到的话题逐个列出其中的动态。设置可自选启动首页、刷新按钮、双击播放手势和多种动态磁贴主题。磁贴仅在 Windows 10 开始屏幕支持，打开应用时更新一次，之后每 30 分钟由后台任务更新，实际间隔由系统和省电设置决定。进入「我的」可调整主题、弹幕及扫码登录。部分接口会要求额外验证，详见 [测试报告](Reports/验收.md) 和 [已知问题](Reports/已知问题.md)。
 
